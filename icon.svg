@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="blue" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3478F6"/>
+      <stop offset="1" stop-color="#13B8D5"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="17" y1="15" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F8FBFF"/>
+      <stop offset="1" stop-color="#DDEBFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="19" fill="#0B1220"/>
+  <rect x="7" y="7" width="50" height="50" rx="16" fill="url(#blue)"/>
+  <rect x="16" y="17" width="32" height="32" rx="7" fill="url(#paper)"/>
+  <path d="M16 26h32" stroke="#4E88F6" stroke-width="4"/>
+  <path d="M24 13v9m16-9v9" stroke="#F8FBFF" stroke-width="4" stroke-linecap="round"/>
+  <path d="m23 37 5 5 12-12" fill="none" stroke="#2769E8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="49" cy="47" r="8" fill="#0B1220" stroke="#7DE3F3" stroke-width="2"/>
+  <path d="M49 42v5l3 2" fill="none" stroke="#7DE3F3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
