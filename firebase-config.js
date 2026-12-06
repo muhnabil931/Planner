@@ -1,6 +1,5 @@
 // Isi dengan konfigurasi Web App dari Firebase Console > Project settings.
 // Nilai konfigurasi Web Firebase bukan kredensial rahasia; akses data tetap
-// dilindungi oleh Firebase Authentication dan firestore.rules.
 window.FIREBASE_CONFIG = {
   apiKey: "AIzaSyCgEa5VuYcDed1aNisqCR6OavMGegkm94I",
   authDomain: "daily-tracker-d8f08.firebaseapp.com",
