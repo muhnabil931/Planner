@@ -8,7 +8,7 @@ service cloud.firestore {
     // Replace this placeholder with the Firebase Auth UID of the dedicated
     // Telegram Worker account before publishing these rules.
     function plannerTelegramWorker() {
-      return signedIn() && request.auth.uid == 'GANTI_DENGAN_UID_AKUN_WORKER';
+      return signedIn() && request.auth.uid == 'planner.muhn931.workers.dev';
     }
 
     function workerMappedTo(userId, chatId) {
