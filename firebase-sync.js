@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const DELETED_KEY = 'my-planner.deleted.v1';
-  let auth = null, db = null, user = null, unsubscribe = null, telegramChatId = '', linkCode = '';
+  let auth = null, db = null, user = null, unsubscribe = null, telegramChatId = '', linkCode = ''; plannerReady = false;
   let state = 'Lokal · belum terhubung', timer = null, revision = 0;
 
   const configReady = () => {
