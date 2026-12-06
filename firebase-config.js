@@ -6,6 +6,5 @@ window.FIREBASE_CONFIG = {
   authDomain: "daily-tracker-d8f08.firebaseapp.com",
   projectId: "daily-tracker-d8f08",
   appId: "1:595771950065:web:8433e46e2fadeb1cc17a50"
+  telegramBotUsername: "plannerbersama_bot"
 };
-// Username publik bot Telegram tanpa awalan @. Token bot disimpan di Secret Manager.
-window.TELEGRAM_BOT_USERNAME = "plannerbersama_bot";
