@@ -143,3 +143,4 @@ Realisasi hari ini:
 ```
 
 Worker mencocokkan setiap baris dengan planning pada tanggal tersebut, lalu meminta konfirmasi. Balas **ya** untuk menandai planning selesai dan memperbarui progres target harian serta seluruh induknya; balas **batal** untuk membatalkan. Jika sebuah baris tidak cocok atau hasilnya ambigu, bot tidak akan mencatat baris itu dan akan meminta nama planning yang lebih jelas. Nilai dan satuan dalam pesan (contoh `30 menit`) memperbarui kontribusi jika sesuai dengan satuan target harian. Pesan `Realisasi hari ini` tanpa daftar akan menampilkan agenda tanggal tersebut sebagai panduan.
+.
