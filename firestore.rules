@@ -12,7 +12,7 @@ service cloud.firestore {
 
     // Planner Telegram reuses the dedicated Firebase Worker account from the finance app.
     function plannerTelegramWorker() {
-      return signedIn() && request.auth.uid == 'GANTI_DENGAN_UID_AKUN_WORKER';
+      return signedIn() && request.auth.uid == 'jVUjoQe2ntSjKLkfAwKTdZikugm1';
     }
 
     function workerMappedTo(userId, chatId) {
