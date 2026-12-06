@@ -4,6 +4,6 @@ window.PLANNER_FIREBASE_CONFIG = {
   apiKey: "AIzaSyCgEa5VuYcDed1aNisqCR6OavMGegkm94I",
   authDomain: "daily-tracker-d8f08.firebaseapp.com",
   projectId: "daily-tracker-d8f08",
-  appId: "1:595771950065:web:8433e46e2fadeb1cc17a50"
+  appId: "1:595771950065:web:8433e46e2fadeb1cc17a50",
   telegramBotUsername: "plannerbersama_bot"
 };
