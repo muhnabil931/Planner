@@ -11,6 +11,22 @@ service cloud.firestore {
       );
     }
 
+    // Dua akun pasangan saling boleh MEMBACA planner (tanpa hak mengubah).
+    function plannerMemberA() {
+      return 'GANTI_UID_AKUNMU';
+    }
+
+    function plannerMemberB() {
+      return 'GANTI_UID_PASANGAN';
+    }
+
+    function plannerPartnerRead(userId) {
+      return signedIn() && (
+        (userId == plannerMemberA() && request.auth.uid == plannerMemberB())
+        || (userId == plannerMemberB() && request.auth.uid == plannerMemberA())
+      );
+    }
+
     function plannerTelegramWorker() {
       return signedIn()
         && request.auth.uid == 'jVUjoQe2ntSjKLkfAwKTdZikugm1';
@@ -126,7 +142,8 @@ service cloud.firestore {
     }
 
     match /users/{userId}/planner/{documentId} {
-      allow get, list: if signedIn() && request.auth.uid == userId
+      allow get, list: if (signedIn() && request.auth.uid == userId)
+        || plannerPartnerRead(userId)
         || (
           resource.data.telegramChatId is string
           && workerMappedTo(userId, resource.data.telegramChatId)
