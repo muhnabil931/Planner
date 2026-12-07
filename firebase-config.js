@@ -10,5 +10,5 @@ window.PLANNER_FIREBASE_CONFIG = {
   // Dipakai agar masing-masing bisa MELIHAT planner yang lain (tanpa mengedit).
   memberUids: ["MutauT0w72PCYHeo8VXvHU2uHtF2", "upTauKN0DOSBTcJFJRTaDLHlZrt1"],
   // Opsional: nama tampilan per UID, misalnya { "UID_AKUN": "Ayah", "UID_PASANGAN": "Bunda" }
-  memberNames: { "MutauT0w72PCYHeo8VXvHU2uHtF2": "Abiil", "upTauKN0DOSBTcJFJRTaDLHlZrt1": "Numnum" }
+  memberNames: { "MutauT0w72PCYHeo8VXvHU2uHtF2": "mass", "upTauKN0DOSBTcJFJRTaDLHlZrt1": "adekk" }
 };
