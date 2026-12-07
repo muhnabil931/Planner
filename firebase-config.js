@@ -8,7 +8,7 @@ window.PLANNER_FIREBASE_CONFIG = {
   telegramBotUsername: "plannerbersama_bot",
   // UID kedua akun (Firebase Console > Authentication > Users): akunmu dan akun pasangan.
   // Dipakai agar masing-masing bisa MELIHAT planner yang lain (tanpa mengedit).
-  memberUids: ["GANTI_UID_AKUNMU", "GANTI_UID_PASANGAN"],
+  memberUids: ["MutauT0w72PCYHeo8VXvHU2uHtF2", "upTauKN0DOSBTcJFJRTaDLHlZrt1"],
   // Opsional: nama tampilan per UID, misalnya { "UID_AKUN": "Ayah", "UID_PASANGAN": "Bunda" }
-  memberNames: {}
+  memberNames: { "MutauT0w72PCYHeo8VXvHU2uHtF2": "Abiil", "upTauKN0DOSBTcJFJRTaDLHlZrt1": "Numnum" }
 };
