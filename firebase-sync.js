@@ -87,8 +87,9 @@
           const cloud = snap.exists ? cleanState(snap.data().state) : { tasks: [], deleted: {} };
           const merged = merge(local, cloud);
           saveLocal(merged);
-          if (!snap.exists || signature(merged) !== signature(cloud)) await docRef().set({ state: merged, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), telegramChatId, ownerName: displayName() });
+          if (!snap.exists || signature(merged) !== signature(cloud)) await docRef().set({ state: merged, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), telegramChatId, ownerName: displayName(), partnerName: (writtenPartnerName = partnerRawName()) });
           plannerReady = true;
+          if (snap.exists && String(snap.data().ownerName || '') !== displayName()) queueSave();
         } else if (snap.exists) {
           plannerReady = true;
           telegramChatId = String(snap.data().telegramChatId || '');
@@ -114,7 +115,7 @@
           const cloud = snap.exists ? cleanState(snap.data().state) : { tasks: [], deleted: {} };
           const next = merge(local, cloud);
           const chatId = snap.exists ? String(snap.data().telegramChatId || '') : telegramChatId;
-          tx.set(ref, { state: next, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), telegramChatId: chatId, ownerName: displayName() });
+          tx.set(ref, { state: next, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), telegramChatId: chatId, ownerName: displayName(), partnerName: (writtenPartnerName = partnerRawName()) });
           return { state: next, chatId };
         });
         telegramChatId = result.chatId;
@@ -147,11 +148,15 @@
   const hideGate = () => { const el = gateEl(); if (el) el.style.display = 'none'; };
 
   // ---- Tampilan gabungan: planner sendiri (bisa diedit) + planner pasangan (hanya lihat) ----
-  let partnerUnsub = null, partnerData = null, partnerState = 'idle', scope = 'all';
+  let partnerUnsub = null, partnerData = null, partnerState = 'idle', scope = 'all', writtenPartnerName = '';
   const partnerUid = () => {
     const ids = ((window.PLANNER_FIREBASE_CONFIG || {}).memberUids || []).map(String);
     if (!user || !ids.includes(user.uid)) return '';
     return ids.find(id => id && !id.startsWith('GANTI_') && id !== user.uid) || '';
+  };
+  const partnerRawName = () => {
+    const names = (window.PLANNER_FIREBASE_CONFIG || {}).memberNames || {};
+    return String(names[partnerUid()] || (partnerData && partnerData.ownerName) || '').slice(0, 40);
   };
   const partnerName = () => {
     const names = (window.PLANNER_FIREBASE_CONFIG || {}).memberNames || {};
@@ -208,6 +213,7 @@
       partnerData = snap.exists ? snap.data() : null;
       partnerState = snap.exists ? 'ok' : 'missing';
       refreshViews();
+      if (plannerReady && partnerRawName() && partnerRawName() !== writtenPartnerName) queueSave();
     }, e => { console.error(e); partnerData = null; partnerState = 'error'; refreshViews(); });
   };
 
