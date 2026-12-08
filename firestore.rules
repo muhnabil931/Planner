@@ -13,11 +13,11 @@ service cloud.firestore {
 
     // Dua akun pasangan saling boleh MEMBACA planner (tanpa hak mengubah).
     function plannerMemberA() {
-      return 'iaLlQgeE90O5kcRkAT75x1E4CX32';
+      return 'MutauT0w72PCYHeo8VXvHU2uHtF2';
     }
 
     function plannerMemberB() {
-      return 'SeWM8ggCMua8dMlYwdlb1XzcSjo1';
+      return 'upTauKN0DOSBTcJFJRTaDLHlZrt1';
     }
 
     function plannerPartnerRead(userId) {
@@ -56,7 +56,9 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.active == true
           )
         );
-        allow update, delete: if false;
+        allow update: if false;
+        // Anggota boleh keluar sendiri dari keluarga.
+        allow delete: if signedIn() && userId == request.auth.uid;
       }
 
       match /data/{documentId} {
@@ -76,6 +78,12 @@ service cloud.firestore {
         allow list: if isMember(familyId);
         allow create, update, delete: if isMember(familyId);
       }
+    }
+
+    // Pemetaan akun -> keluarga, agar akun dikenali otomatis di perangkat lain.
+    match /userFamilies/{userId} {
+      allow get, create, update, delete: if signedIn() && request.auth.uid == userId;
+      allow list: if false;
     }
 
     match /invites/{code} {
