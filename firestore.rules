@@ -17,7 +17,7 @@ service cloud.firestore {
     }
 
     function plannerMemberB() {
-      return 'uSeWM8ggCMua8dMlYwdlb1XzcSjo1';
+      return 'SeWM8ggCMua8dMlYwdlb1XzcSjo1';
     }
 
     function plannerPartnerRead(userId) {
