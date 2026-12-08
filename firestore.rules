@@ -29,7 +29,7 @@ service cloud.firestore {
 
     function plannerTelegramWorker() {
       return signedIn()
-        && request.auth.uid == 'jVUjoQe2ntSjKLkfAwKTdZikugm1';
+        && request.auth.uid == 'U48amSMImaTZkTWtOdRAlQdr8Rl1';
     }
 
     function workerMappedTo(userId, chatId) {
