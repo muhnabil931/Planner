@@ -143,3 +143,9 @@ Realisasi hari ini:
 ```
 
 Worker mencocokkan setiap baris dengan planning pada tanggal tersebut, lalu meminta konfirmasi. Balas **ya** untuk menandai planning selesai dan memperbarui progres target harian serta seluruh induknya; balas **batal** untuk membatalkan. Jika sebuah baris tidak cocok atau hasilnya ambigu, bot tidak akan mencatat baris itu dan akan meminta nama planning yang lebih jelas. Nilai dan satuan dalam pesan (contoh `30 menit`) memperbarui kontribusi jika sesuai dengan satuan target harian. Pesan `Realisasi hari ini` tanpa daftar akan menampilkan agenda tanggal tersebut sebagai panduan.
+
+## 8. Progres target yang berjalan seiring realisasi
+
+- **Di aplikasi:** setiap tugas yang ditautkan ke target harian menampilkan chip `◎ nama target · +nilai satuan · persen`. Saat tugas dicentang, muncul pesan progres berantai (harian → mingguan → bulanan → tahunan). Kartu **Target berjalan** di samping agenda menampilkan semua target yang aktif hari ini. Kartu di tab **Target bertingkat** menampilkan status jadwal (Di depan jadwal, Sesuai jalur, atau Tertinggal), sisa target, dan jumlah tugas yang sudah terealisasi.
+- **Di Telegram:** balasan setelah Anda menjawab **ya** pada realisasi memuat progres tiap tingkat target, sisa target, dan status jadwal. Perubahan ini ada di `telegram-worker.js`, jadi worker harus dipasang ulang (`wrangler deploy`) agar berlaku.
+- Status jadwal membandingkan persentase capaian dengan porsi waktu yang sudah lewat pada periode itu. Target harian tidak diberi status jadwal.

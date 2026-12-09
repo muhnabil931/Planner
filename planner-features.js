@@ -14,7 +14,7 @@ function pLabel(p){const d=new Date(p.periodStart+'T12:00:00');return p.periodTy
 function pKids(p){return plans.filter(x=>x.parentId===p.id)}
 function pActual(p){return Number(p.actual||0)+tasks.filter(t=>t.done&&t.targetPlanId===p.id&&t.date===p.periodStart).reduce((sum,t)=>sum+(Number(t.targetContribution)||1),0)}
 function pPct(p){const kids=pKids(p),n=kids.length?kids.reduce((s,c)=>s+c.target*pPct(c)/100,0)/p.target*100:pActual(p)/p.target*100;return Math.max(0,Math.min(100,n||0))}
-function pNode(p,depth=0){const kids=pKids(p),pct=pPct(p),next={year:'month',month:'week',week:'day'}[p.periodType];return `<article class="plan-card ${depth?'child':''}"><div class="plan-head"><div><div class="plan-name">${esc(p.title)}</div><div class="plan-meta">${pType(p.periodType)} · ${pLabel(p)}</div></div><div class="plan-actions">${next?`<button data-breakdown="${p.id}">＋ Tambah ${pType(next).toLowerCase()}</button>`:''}<button data-pedit="${p.id}">Edit</button><button class="danger" data-pdelete="${p.id}">Hapus</button></div></div><div class="plan-progress"><div class="progress-bar"><i style="width:${pct}%"></i></div><b>${Math.round(pct)}%</b></div><div class="plan-amount">${kids.length?'Capaian target turunan':`Capaian ${pActual(p).toLocaleString('id-ID')}`} · target ${Number(p.target).toLocaleString('id-ID')} ${esc(p.unit)}</div>${kids.map(c=>pNode(c,depth+1)).join('')}</article>`}
+function pNode(p,depth=0){const kids=pKids(p),pct=pPct(p),next={year:'month',month:'week',week:'day'}[p.periodType];return `<article class="plan-card ${depth?'child':''}"><div class="plan-head"><div><div class="plan-name">${esc(p.title)}</div><div class="plan-meta">${pType(p.periodType)} · ${pLabel(p)}</div></div><div class="plan-actions">${next?`<button data-breakdown="${p.id}">＋ Tambah ${pType(next).toLowerCase()}</button>`:''}<button data-pedit="${p.id}">Edit</button><button class="danger" data-pdelete="${p.id}">Hapus</button></div></div><div class="plan-progress"><div class="progress-bar"><i style="width:${pct}%"></i></div><b>${Math.round(pct)}%</b></div><div class="plan-amount">${kids.length?'Capaian target turunan':`Capaian ${pActual(p).toLocaleString('id-ID')}`} · target ${Number(p.target).toLocaleString('id-ID')} ${esc(p.unit)}</div>${paceHTML(p,kids)}${kids.map(c=>pNode(c,depth+1)).join('')}</article>`}
 function renderPlans(){const roots=plans.filter(p=>!p.parentId).sort((a,b)=>a.periodStart.localeCompare(b.periodStart));$('#planRootList').innerHTML=roots.length?roots.map(p=>pNode(p)).join(''):'<div class="plan-empty">Belum ada target tahunan. Tambahkan target utama, lalu turunkan menjadi target bulanan, mingguan, dan harian.</div>';window.PlannerSync?.decoratePlans?.()}
 function childDate(parent,type){const d=new Date(parent.periodStart+'T12:00:00');if(type==='month'&&parent.periodType!=='year')d.setMonth(d.getMonth()+1);if(type==='week')d.setDate(d.getDate()+7);if(type==='day')d.setDate(d.getDate()+1);if(type==='week')d.setDate(d.getDate()-((d.getDay()+6)%7));return iso(d)}
 function openPlan(type='year',parent=null,plan=null){editingPlanId=plan?.id||null;planParentId=parent?.id||plan?.parentId||null;planPeriodType=plan?.periodType||type;$('#planModalTitle').textContent=(plan?'Edit ':'Target ')+pType(planPeriodType).toLowerCase();$('#planTitle').value=plan?.title||'';$('#planDate').type=planPeriodType==='year'?'number':'date';$('#planDate').value=plan?(planPeriodType==='year'?plan.periodStart.slice(0,4):plan.periodStart):(parent?childDate(parent,planPeriodType):String(new Date().getFullYear()));$('#planPeriodLabel').textContent=pType(planPeriodType);$('#planTarget').value=plan?.target??(parent?Number((parent.target/({year:12,month:4.3,week:7}[parent.periodType])).toFixed(2)):'');$('#planUnit').value=plan?.unit||parent?.unit||'';$('#planUnit').disabled=!!parent;$('#planUnitHint').textContent=parent?`Satuan mengikuti target induk: ${parent.unit}`:'Satuan akan dipakai bersama oleh turunannya.';$('#planActual').value=plan?.actual??0;syncUnitUI();$('#planModal').classList.add('open')}
@@ -27,3 +27,51 @@ $('#due').addEventListener('change',()=>fillTaskPlanOptions($('#due').value));$(
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b){const t=tasks.find(x=>x.id===b.dataset.edit);if(t){fillTaskPlanOptions(t.date,t.targetPlanId||'');$('#taskContribution').value=t.targetContribution||1}}});
 $('#addBtn').onclick=()=>{editingTaskId=null;$('#taskForm').reset();$('#taskModalTitle').textContent='Tambahkan tugas';$('#due').value=todayISO;fillTaskPlanOptions(todayISO);$('#taskContribution').value=1;$('#taskTime').value='';$('#shiftInput').value='Pagi';$('#shiftInput').disabled=false;$('#priorityInput').value='Sedang';$('#modal').classList.add('open');$('#title').focus()};
 $('#taskForm').onsubmit=e=>{e.preventDefault();const time=$('#taskTime').value,vals={title:$('#title').value.trim(),note:$('#note').value.trim(),date:$('#due').value,time,shift:time?shiftForTime(time):$('#shiftInput').value,priority:$('#priorityInput').value,targetPlanId:$('#taskPlanTarget').value||null,targetContribution:Number($('#taskContribution').value)||1,updatedAt:Date.now()};if(editingTaskId){tasks=tasks.map(t=>t.id===editingTaskId?{...t,...vals}:t);toast('Tugas diperbarui')}else{tasks.push({id:crypto.randomUUID(),...vals,done:false});toast('Tugas berhasil ditambahkan')}editingTaskId=null;save();e.target.reset();$('#taskModalTitle').textContent='Tambahkan tugas';$('#shiftInput').disabled=false;$('#modal').classList.remove('open')};
+
+/* ===== Progres target yang berjalan seiring realisasi ===== */
+const fmtN=n=>(Number(n)||0).toLocaleString('id-ID',{maximumFractionDigits:2});
+const dayNum=s=>Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5;
+function planEnd(p){const d=new Date(p.periodStart+'T12:00:00');if(p.periodType==='year')return d.getFullYear()+'-12-31';if(p.periodType==='month')return iso(new Date(d.getFullYear(),d.getMonth()+1,0,12));if(p.periodType==='week'){d.setDate(d.getDate()+6);return iso(d)}return p.periodStart}
+function planRemain(p){return Math.max(0,Number(p.target)*(1-pPct(p)/100))}
+function paceInfo(p){
+  const pct=pPct(p),s=dayNum(p.periodStart),e=dayNum(planEnd(p)),t=dayNum(todayISO),len=e-s+1;
+  if(pct>=100)return{cls:'done',text:'Target tercapai'};
+  if(t<s)return{cls:'wait',text:'Belum dimulai'};
+  if(t>e)return{cls:'late',text:'Periode berakhir'};
+  if(p.periodType==='day')return{cls:'run',text:'Berjalan hari ini'};
+  const exp=(t-s)/len*100,diff=pct-exp;
+  return diff>=5?{cls:'ahead',text:`Di depan jadwal (+${Math.round(diff)}%)`}:diff>-10?{cls:'ok',text:'Sesuai jalur'}:{cls:'late',text:`Tertinggal ${Math.round(-diff)}% dari jadwal`};
+}
+function paceHTML(p,kids){
+  const i=paceInfo(p),linked=kids.length?[]:tasks.filter(t=>t.targetPlanId===p.id),done=linked.filter(t=>t.done).length;
+  return `<div class="plan-pace ${i.cls}"><span class="pace-badge">${i.text}</span><span>sisa ${fmtN(planRemain(p))} ${esc(p.unit)}</span>${linked.length?`<span>${done}/${linked.length} tugas terealisasi</span>`:''}</div>`;
+}
+function targetChain(p){const out=[];let x=p;while(x){out.push(x);x=plans.find(y=>y.id===x.parentId)}return out}
+function chainText(p){return targetChain(p).map(x=>`${pType(x.periodType)} ${Math.round(pPct(x))}%`).join(' → ')}
+/* Chip target di tiap tugas: terlihat tugas ini menambah berapa ke target mana */
+const _taskHTML=taskHTML;
+taskHTML=function(t){
+  const html=_taskHTML(t),p=t.targetPlanId&&plans.find(x=>x.id===t.targetPlanId);if(!p)return html;
+  const chip=`<div class="task-target ${t.done?'got':''}">◎ ${esc(p.title)} · ${t.done?'+':'akan menambah '}${fmtN(Number(t.targetContribution)||1)} ${esc(p.unit)} · ${Math.round(pPct(p))}%</div>`;
+  const i=html.indexOf('class="task-title"'),j=i<0?-1:html.indexOf('</div>',i);
+  return j<0?html:html.slice(0,j+6)+chip+html.slice(j+6);
+};
+/* Kartu "Target berjalan" di samping agenda */
+function renderRunning(){
+  const side=document.querySelector('.side');if(!side)return;
+  let c=document.getElementById('runningCard');
+  if(!c){c=document.createElement('section');c.id='runningCard';c.className='side-card';side.insertBefore(c,side.children[1]||null)}
+  const ord={day:0,week:1,month:2,year:3},act=plans.filter(p=>p.periodStart<=todayISO&&todayISO<=planEnd(p)).sort((a,b)=>ord[a.periodType]-ord[b.periodType]);
+  c.innerHTML='<h3 class="side-title">Target berjalan</h3>'+(act.length?act.map(p=>{const pct=Math.round(pPct(p)),i=paceInfo(p);return `<div class="run-item"><div class="run-top"><span class="run-name">${esc(p.title)}</span><b>${pct}%</b></div><div class="progress-bar"><i style="width:${pct}%"></i></div><div class="run-meta">${pType(p.periodType)} · <span class="pace-text ${i.cls}">${i.text}</span> · ${fmtN(pActual(p)+0)}/${fmtN(p.target)} ${esc(p.unit)}</div></div>`}).join(''):'<div class="run-empty">Belum ada target aktif hari ini. Buat di tab “Target bertingkat”.</div>');
+}
+const _render=render;render=function(){_render();renderRunning()};
+const _renderPlans=renderPlans;renderPlans=function(){_renderPlans();renderRunning()};window.renderPlans=renderPlans;
+/* Umpan balik langsung saat tugas direalisasikan (dicentang) */
+document.addEventListener('click',e=>{
+  const c=e.target.closest('[data-check]');if(!c)return;
+  const t=tasks.find(x=>x.id===c.dataset.check),p=t?.done&&t.targetPlanId&&plans.find(x=>x.id===t.targetPlanId);if(!p)return;
+  toast(`Terealisasi · ${p.title}: ${fmtN(pActual(p))}/${fmtN(p.target)} ${p.unit} · ${chainText(p)}`);
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4500);
+});
+(()=>{const st=document.createElement('style');st.textContent=`.plan-pace{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:6px;font-size:12px;color:#91a3bc}.pace-badge{font-weight:700;border-radius:99px;padding:3px 9px;background:#1b2b44;color:#a9c9f0}.plan-pace.ok .pace-badge{background:#17352f;color:#a8e8c8}.plan-pace.ahead .pace-badge,.plan-pace.done .pace-badge{background:#123a46;color:#8ee3f2}.plan-pace.late .pace-badge{background:#492b31;color:#ffb8a8}.plan-pace.wait .pace-badge{background:#222c3c;color:#91a3bc}.task-target{font-size:11px;color:#8fb2f5;margin-top:5px}.task-target.got{color:#8ee3b4}.run-item{margin-bottom:15px}.run-item:last-child{margin-bottom:0}.run-top{display:flex;justify-content:space-between;gap:10px;font-size:13px}.run-name{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.run-top b{color:#9acbff}.run-item .progress-bar{margin-top:7px}.run-meta{font-size:11px;color:#91a3bc;margin-top:6px}.pace-text.ok,.pace-text.done{color:#8ee3b4}.pace-text.ahead{color:#8ee3f2}.pace-text.late{color:#ffb8a8}.run-empty{font-size:12px;color:#91a3bc;line-height:1.5}.toast{max-width:min(92vw,520px);text-align:center}`;document.head.appendChild(st)})();
+renderRunning();
