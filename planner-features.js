@@ -30,8 +30,8 @@ $('#taskForm').onsubmit=e=>{e.preventDefault();const time=$('#taskTime').value,v
 
 /* ===== Progres target yang berjalan seiring realisasi ===== */
 const fmtN=n=>(Number(n)||0).toLocaleString('id-ID',{maximumFractionDigits:2});
-const dayNum=s=>Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5;
-function planEnd(p){const d=new Date(p.periodStart+'T12:00:00');if(p.periodType==='year')return d.getFullYear()+'-12-31';if(p.periodType==='month')return iso(new Date(d.getFullYear(),d.getMonth()+1,0,12));if(p.periodType==='week'){d.setDate(d.getDate()+6);return iso(d)}return p.periodStart}
+const dayNum=s=>{s=String(s||'');const n=Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5;return Number.isFinite(n)?n:NaN};
+function planEnd(p){const d=new Date(p.periodStart+'T12:00:00');if(isNaN(d))return String(p.periodStart||'');if(p.periodType==='year')return d.getFullYear()+'-12-31';if(p.periodType==='month')return iso(new Date(d.getFullYear(),d.getMonth()+1,0,12));if(p.periodType==='week'){d.setDate(d.getDate()+6);return iso(d)}return p.periodStart}
 function planRemain(p){return Math.max(0,Number(p.target)*(1-pPct(p)/100))}
 function paceInfo(p){
   const pct=pPct(p),s=dayNum(p.periodStart),e=dayNum(planEnd(p)),t=dayNum(todayISO),len=e-s+1;
@@ -51,18 +51,22 @@ function chainText(p){return targetChain(p).map(x=>`${pType(x.periodType)} ${Mat
 /* Chip target di tiap tugas: terlihat tugas ini menambah berapa ke target mana */
 const _taskHTML=taskHTML;
 taskHTML=function(t){
-  const html=_taskHTML(t),p=t.targetPlanId&&plans.find(x=>x.id===t.targetPlanId);if(!p)return html;
+  const html=_taskHTML(t);try{return _chipTask(t,html)}catch(e){console.error(e);return html}
+};
+function _chipTask(t,html){
+  const p=t.targetPlanId&&plans.find(x=>x.id===t.targetPlanId);if(!p)return html;
   const chip=`<div class="task-target ${t.done?'got':''}">◎ ${esc(p.title)} · ${t.done?'+':'akan menambah '}${fmtN(Number(t.targetContribution)||1)} ${esc(p.unit)} · ${Math.round(pPct(p))}%</div>`;
   const i=html.indexOf('class="task-title"'),j=i<0?-1:html.indexOf('</div>',i);
   return j<0?html:html.slice(0,j+6)+chip+html.slice(j+6);
 };
 /* Kartu "Target berjalan" di samping agenda */
-function renderRunning(){
+function renderRunning(){try{_renderRunning()}catch(e){console.error('Kartu target berjalan gagal',e)}}
+function _renderRunning(){
   const side=document.querySelector('.side');if(!side)return;
   let c=document.getElementById('runningCard');
   if(!c){c=document.createElement('section');c.id='runningCard';c.className='side-card';side.insertBefore(c,side.children[1]||null)}
   const ord={day:0,week:1,month:2,year:3},act=plans.filter(p=>p.periodStart<=todayISO&&todayISO<=planEnd(p)).sort((a,b)=>ord[a.periodType]-ord[b.periodType]);
-  c.innerHTML='<h3 class="side-title">Target berjalan</h3>'+(act.length?act.map(p=>{const pct=Math.round(pPct(p)),i=paceInfo(p);return `<div class="run-item"><div class="run-top"><span class="run-name">${esc(p.title)}</span><b>${pct}%</b></div><div class="progress-bar"><i style="width:${pct}%"></i></div><div class="run-meta">${pType(p.periodType)} · <span class="pace-text ${i.cls}">${i.text}</span> · ${fmtN(pActual(p)+0)}/${fmtN(p.target)} ${esc(p.unit)}</div></div>`}).join(''):'<div class="run-empty">Belum ada target aktif hari ini. Buat di tab “Target bertingkat”.</div>');
+  c.innerHTML='<h3 class="side-title">Target berjalan</h3>'+(act.length?act.map(p=>{try{const pct=Math.round(pPct(p)),i=paceInfo(p);return `<div class="run-item"><div class="run-top"><span class="run-name">${esc(p.title)}</span><b>${pct}%</b></div><div class="progress-bar"><i style="width:${pct}%"></i></div><div class="run-meta">${pType(p.periodType)} · <span class="pace-text ${i.cls}">${i.text}</span> · ${fmtN(pActual(p)+0)}/${fmtN(p.target)} ${esc(p.unit)}</div></div>`}catch(e){console.error(e);return''}}).join(''):'<div class="run-empty">Belum ada target aktif hari ini. Buat di tab “Target bertingkat”.</div>');
 }
 const _render=render;render=function(){_render();renderRunning()};
 const _renderPlans=renderPlans;renderPlans=function(){_renderPlans();renderRunning()};window.renderPlans=renderPlans;

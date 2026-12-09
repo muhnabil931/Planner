@@ -24,8 +24,8 @@
     localStorage.setItem('rencana.tasks.v1', JSON.stringify(s.tasks));
     localStorage.setItem('planner.plans.v1', JSON.stringify(s.plans));
     localStorage.setItem(DELETED_KEY, JSON.stringify(s.deleted));
-    if (typeof window.render === 'function') window.render();
-    if (typeof window.renderPlans === 'function') window.renderPlans();
+    try { if (typeof window.render === 'function') window.render(); } catch (e) { console.error('Tampilan tugas gagal dirender', e); }
+    try { if (typeof window.renderPlans === 'function') window.renderPlans(); } catch (e) { console.error('Tampilan target gagal dirender', e); }
   };
   const merge = (left, right) => {
     left = cleanState(left); right = cleanState(right);
@@ -98,7 +98,7 @@
           if (signature(merged) !== signature(cloud)) queueSave();
         }
         setState(navigator.onLine ? 'Tersinkron' : 'Offline · perubahan menunggu jaringan');
-      } catch (e) { console.error(e); setState('Gagal membaca data cloud'); }
+      } catch (e) { console.error(e); setState('Gagal membaca data cloud: ' + String((e && e.message) || e).slice(0, 90)); }
     }, e => { console.error(e); setState('Gagal tersambung · periksa aturan Firebase'); });
   };
   const queueSave = () => {
@@ -200,8 +200,8 @@
   };
   const refreshViews = () => {
     renderScopeBar();
-    if (typeof window.render === 'function') window.render();
-    if (typeof window.renderPlans === 'function') window.renderPlans();
+    try { if (typeof window.render === 'function') window.render(); } catch (e) { console.error('Tampilan tugas gagal dirender', e); }
+    try { if (typeof window.renderPlans === 'function') window.renderPlans(); } catch (e) { console.error('Tampilan target gagal dirender', e); }
   };
   const stopPartner = () => { if (partnerUnsub) partnerUnsub(); partnerUnsub = null; partnerData = null; partnerState = 'idle'; };
   const startPartner = () => {
