@@ -12,6 +12,7 @@ window.PLANNER_FIREBASE_CONFIG = {
   // Dipakai agar masing-masing bisa MELIHAT planner yang lain (tanpa mengedit).
   memberUids: ["iaLlQgeE90O5kcRkAT75x1E4CX32", "SeWM8ggCMua8dMlYwdlb1XzcSjo1"],
   // Opsional: nama tampilan per UID, misalnya { "UID_AKUN": "Ayah", "UID_PASANGAN": "Bunda" }
-  memberNames: { "iaLlQgeE90O5kcRkAT75x1E4CX32": "mass", "SeWM8ggCMua8dMlYwdlb1XzcSjo1": "adekk" }
-},
-gcalWorkerUrl: "https://planner.muhn931.workers.dev",
+  memberNames: { "iaLlQgeE90O5kcRkAT75x1E4CX32": "mass", "SeWM8ggCMua8dMlYwdlb1XzcSjo1": "adekk" },
+  // URL Cloudflare Worker untuk sinkronisasi Google Calendar.
+  gcalWorkerUrl: "https://planner.muhn931.workers.dev",
+};
