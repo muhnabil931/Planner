@@ -7,7 +7,7 @@ window.PLANNER_FIREBASE_CONFIG = {
   appId: "1:595771950065:web:8433e46e2fadeb1cc17a50",
   telegramBotUsername: "plannerbersama_bot",
   // Client ID OAuth Google (untuk sinkronisasi Google Calendar). Cara membuatnya: PANDUAN_GOOGLE_CALENDAR.md
-  googleClientId: "GANTI_DENGAN_CLIENT_ID_GOOGLE",
+  googleClientId: "595771950065-59cd9ijjrphb3etj5l48j68ro42kb4nv.apps.googleusercontent.com",
   // UID kedua akun (Firebase Console > Authentication > Users): akunmu dan akun pasangan.
   // Dipakai agar masing-masing bisa MELIHAT planner yang lain (tanpa mengedit).
   memberUids: ["iaLlQgeE90O5kcRkAT75x1E4CX32", "SeWM8ggCMua8dMlYwdlb1XzcSjo1"],
