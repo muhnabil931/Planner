@@ -7,7 +7,7 @@
   const SCOPE = 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.app.created';
   const API = 'https://www.googleapis.com/calendar/v3';
   const DURATION = 60; // menit, untuk tugas yang punya jam
-  const K = { acct: 'planner.gcal.account.v1', cal: 'planner.gcal.calendar.v1', on: 'planner.gcal.on.v1', hash: 'planner.gcal.hash.v1', last: 'planner.gcal.last.v1' };
+  const K = { byAcct: 'planner.gcal.byaccount.v1', acct: 'planner.gcal.account.v1', cal: 'planner.gcal.calendar.v1', on: 'planner.gcal.on.v1', hash: 'planner.gcal.hash.v1', last: 'planner.gcal.last.v1' };
 
   const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* penyimpanan penuh/diblokir */ } };
@@ -64,7 +64,13 @@
       if (r.ok) email = String((await r.json()).email || '').toLowerCase();
     } catch { /* email hanya untuk tampilan */ }
     const before = read(K.acct, '');
-    if (email && before && email !== before) { write(K.cal, ''); write(K.hash, {}); write(K.last, 0); }
+    if (email && before && email !== before) {
+      // Ingat kalender akun lama, dan pulihkan kalender akun baru jika pernah dipakai di perangkat ini.
+      const map = read(K.byAcct, {});
+      if (read(K.cal, '')) map[before] = read(K.cal, '');
+      write(K.byAcct, map);
+      write(K.cal, map[email] || ''); write(K.hash, {}); write(K.last, 0);
+    }
     if (email) write(K.acct, email);
   }
 
@@ -96,13 +102,9 @@
       try { await gfetch('/calendars/' + encodeURIComponent(id)); return id; }
       catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
     }
-    const list = await gfetch('/users/me/calendarList?minAccessRole=owner&maxResults=250');
-    const found = (list.items || []).find(c => c.summary === 'Planner');
-    if (found) id = found.id;
-    else {
-      const made = await gfetch('/calendars', { method: 'POST', body: { summary: 'Planner', description: 'Dibuat otomatis oleh aplikasi Planner', timeZone: tz() } });
-      id = made.id;
-    }
+    // Mencari kalender di daftar akun butuh izin yang lebih luas, jadi kalender langsung dibuat dan id-nya disimpan.
+    const made = await gfetch('/calendars', { method: 'POST', body: { summary: 'Planner', description: 'Dibuat otomatis oleh aplikasi Planner', timeZone: tz() } });
+    id = made.id;
     write(K.cal, id);
     return id;
   }
