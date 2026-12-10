@@ -7,7 +7,7 @@
   const SCOPE = 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.app.created';
   const API = 'https://www.googleapis.com/calendar/v3';
   const DURATION = 60; // menit, untuk tugas yang punya jam
-  const K = { byAcct: 'planner.gcal.byaccount.v1', acct: 'planner.gcal.account.v1', cal: 'planner.gcal.calendar.v1', on: 'planner.gcal.on.v1', hash: 'planner.gcal.hash.v1', last: 'planner.gcal.last.v1' };
+  const K = { srv: 'planner.gcal.server.v1', byAcct: 'planner.gcal.byaccount.v1', acct: 'planner.gcal.account.v1', cal: 'planner.gcal.calendar.v1', on: 'planner.gcal.on.v1', hash: 'planner.gcal.hash.v1', last: 'planner.gcal.last.v1' };
 
   const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* penyimpanan penuh/diblokir */ } };
@@ -22,7 +22,24 @@
   const validTime = s => /^\d{2}:\d{2}$/.test(String(s || ''));
   const hashOf = s => { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) | 0; return x; };
 
-  let token = '', tokenExp = 0, busy = false, note = '', debounce = null, lastSig = '';
+  // Mode "masuk sekali": refresh token disimpan di Worker (bukan di browser), browser hanya meminta token pendek.
+  const workerUrl = () => String((window.PLANNER_FIREBASE_CONFIG || {}).gcalWorkerUrl || '').trim().replace(/\/+$/, '');
+  const serverMode = () => !!workerUrl();
+  const serverLinked = () => serverMode() && !!read(K.srv, false);
+  async function workerCall(path, body) {
+    const user = window.firebase && firebase.auth && firebase.apps && firebase.apps.length ? firebase.auth().currentUser : null;
+    if (!user) throw new Error('Masuk ke akun Planner terlebih dahulu (tombol Sinkronisasi).');
+    const idToken = await user.getIdToken();
+    let res;
+    try { res = await fetch(workerUrl() + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken, ...(body || {}) }) }); }
+    catch { throw new Error('Worker tidak terjangkau. Periksa gcalWorkerUrl dan koneksi internet.'); }
+    let json = {};
+    try { json = await res.json(); } catch { /* tanpa isi */ }
+    if (!res.ok || json.error) { const err = new Error(json.message || json.error || ('Worker membalas ' + res.status)); err.code = json.error || ''; err.status = res.status; throw err; }
+    return json;
+  }
+
+  let token = '', tokenExp = 0, busy = false, note = '', debounce = null, lastSig = '', pendingToken = null;
   const tokenValid = () => !!token && Date.now() < tokenExp - 60000;
   const refresh = () => { try { window.PlannerSync && window.PlannerSync.refreshUI && window.PlannerSync.refreshUI(); } catch { /* panel belum tampil */ } };
   const setNote = text => { note = text; refresh(); };
@@ -30,6 +47,19 @@
   // choose=true: Google menampilkan pilihan akun (bisa memilih akun yang berbeda dari yang sedang login di browser).
   function getToken(choose) {
     if (!choose && tokenValid()) return Promise.resolve(token);
+    if (serverLinked() && !choose) {
+      if (!pendingToken) pendingToken = (async () => {
+        try {
+          const j = await workerCall('/gcal/token', {});
+          token = j.access_token; tokenExp = Date.now() + (Number(j.expires_in) || 3600) * 1000;
+          return token;
+        } catch (e) {
+          if (e.code === 'not_connected') { write(K.srv, false); write(K.on, false); token = ''; tokenExp = 0; }
+          throw e;
+        } finally { pendingToken = null; }
+      })();
+      return pendingToken;
+    }
     return new Promise((resolve, reject) => {
       if (!(window.google && google.accounts && google.accounts.oauth2)) {
         reject(new Error('Layanan Google belum termuat. Periksa koneksi internet lalu coba lagi.'));
@@ -54,6 +84,37 @@
       });
       client.requestAccessToken({ prompt: choose ? 'select_account' : '' });
     });
+  }
+
+  // Mode Worker: Google mengirim "code" sekali, Worker menukarnya dengan izin jangka panjang.
+  function getCode() {
+    return new Promise((resolve, reject) => {
+      if (!(window.google && google.accounts && google.accounts.oauth2 && google.accounts.oauth2.initCodeClient)) { reject(new Error('Layanan Google belum termuat. Periksa koneksi internet lalu coba lagi.')); return; }
+      const client = google.accounts.oauth2.initCodeClient({
+        client_id: clientId(), scope: SCOPE, ux_mode: 'popup', select_account: true,
+        callback: r => (!r || r.error || !r.code) ? reject(new Error((r && (r.error_description || r.error)) || 'Izin Google ditolak.')) : resolve(r.code),
+        error_callback: e => { const type = e && e.type; reject(new Error(type === 'popup_closed' ? 'Jendela izin Google ditutup sebelum selesai.' : type === 'popup_failed_to_open' ? 'Popup diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.' : 'Izin Google tidak diberikan.')); }
+      });
+      client.requestCode();
+    });
+  }
+  // Perangkat lain di akun yang sama: bila Worker sudah menyimpan izin, cukup pakai itu (tanpa popup Google).
+  async function adoptStored() {
+    try {
+      const j = await workerCall('/gcal/token', {});
+      token = j.access_token; tokenExp = Date.now() + (Number(j.expires_in) || 3600) * 1000;
+      await adoptAccount();
+      write(K.srv, true);
+      return true;
+    } catch (e) { if (e.code === 'not_connected') return false; throw e; }
+  }
+  async function linkServer(force) {
+    if (!force && await adoptStored()) return;
+    const code = await getCode();
+    const j = await workerCall('/gcal/connect', { code });
+    token = j.access_token; tokenExp = Date.now() + (Number(j.expires_in) || 3600) * 1000;
+    await adoptAccount();
+    write(K.srv, true);
   }
 
   // Ambil email akun Google yang dipilih. Jika akunnya berbeda dari sebelumnya, kalender & riwayat kirim direset.
@@ -129,7 +190,8 @@
     };
     if (validTime(t.time)) {
       ev.start = { dateTime: `${t.date}T${t.time}:00`, timeZone: tz() };
-      ev.end = { dateTime: plusMinutes(t.date, t.time, DURATION), timeZone: tz() };
+      const endT = typeof taskEnd === 'function' ? taskEnd(t) : '';
+      ev.end = endT && endT > t.time ? { dateTime: `${t.date}T${endT}:00`, timeZone: tz() } : { dateTime: plusMinutes(t.date, t.time, DURATION), timeZone: tz() };
     } else {
       ev.start = { date: t.date };
       ev.end = { date: dayAfter(t.date) };
@@ -157,12 +219,12 @@
     await Promise.all(Array.from({ length: Math.min(size, jobs.length) }, async () => { while (i < jobs.length) { const job = jobs[i++]; await job(); } }));
   }
 
-  const signature = () => String(hashOf(JSON.stringify(allTasks().map(t => [t.id, t.title, t.date, t.time, t.done, t.note, t.priority, t.shift, t.targetPlanId, t.targetContribution]))));
+  const signature = () => String(hashOf(JSON.stringify(allTasks().map(t => [t.id, t.title, t.date, t.time, t.endTime, t.done, t.note, t.priority, t.shift, t.targetPlanId, t.targetContribution]))));
 
   async function sync(manual) {
     if (busy) return;
     if (!configured()) { setNote('Isi googleClientId di firebase-config.js terlebih dahulu.'); return; }
-    if (!manual && !tokenValid()) return;
+    if (!manual && !tokenValid() && !serverLinked()) return;
     busy = true; setNote('Menyinkronkan ke Google Calendar…');
     try {
       const cal = await ensureCalendar();
@@ -194,7 +256,7 @@
   }
 
   function schedule() {
-    if (!read(K.on, false) || !tokenValid()) return;
+    if (!read(K.on, false) || !(tokenValid() || serverLinked())) return;
     clearTimeout(debounce);
     debounce = setTimeout(() => sync(false), 4000);
   }
@@ -202,21 +264,28 @@
   const api = {
     async connect() {
       if (!configured()) { setNote('Isi googleClientId di firebase-config.js terlebih dahulu.'); return; }
-      try { await getToken(true); } catch (e) { setNote(e.message); if (typeof toast === 'function') toast(e.message); return; }
+      try {
+        if (serverMode()) await linkServer(false); else await getToken(true);
+      } catch (e) { setNote(e.message); if (typeof toast === 'function') toast(e.message); refresh(); return; }
       write(K.on, true);
       await sync(true);
     },
     async switchAccount() {
       if (!configured()) return;
-      const old = token;
-      try { if (old && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(old, () => {}); } catch { /* abaikan */ }
-      token = ''; tokenExp = 0;
-      try { await getToken(true); } catch (e) { setNote(e.message); if (typeof toast === 'function') toast(e.message); return; }
+      if (!serverMode()) {
+        const old = token;
+        try { if (old && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(old, () => {}); } catch { /* abaikan */ }
+        token = ''; tokenExp = 0;
+      }
+      try {
+        if (serverMode()) await linkServer(true); else await getToken(true);
+      } catch (e) { setNote(e.message); if (typeof toast === 'function') toast(e.message); refresh(); return; }
       write(K.on, true);
       await sync(true);
     },
     sync: manual => sync(manual !== false),
-    disconnect() {
+    async disconnect() {
+      if (serverMode() && read(K.srv, false)) { try { await workerCall('/gcal/disconnect', {}); } catch (e) { console.error(e); } write(K.srv, false); }
       try { if (token && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(token, () => {}); } catch { /* abaikan */ }
       token = ''; tokenExp = 0; write(K.on, false); setNote('Terputus. Event yang sudah dibuat tetap ada di kalender "Planner".');
     },
@@ -224,12 +293,12 @@
       const e = typeof esc === 'function' ? esc : s => String(s);
       if (!configured()) return `<div class="telegram-connect"><div class="telegram-heading">Google Calendar <span>Belum diatur</span></div><p>Isi <code>googleClientId</code> di <code>firebase-config.js</code> (lihat PANDUAN_GOOGLE_CALENDAR.md) agar tugas bisa dikirim ke Google Calendar.</p></div>`;
       const on = !!read(K.on, false), last = read(K.last, 0), acct = read(K.acct, '');
-      const status = !on ? 'Belum terhubung' : tokenValid() ? 'Terhubung' : 'Perlu izin ulang';
+      const linked = serverLinked(), status = !on ? 'Belum terhubung' : (linked || tokenValid()) ? 'Terhubung' : 'Perlu izin ulang';
       const lastText = on && last ? `<p class="sync-foot">Terakhir tersinkron: ${e(new Date(last).toLocaleString('id-ID'))}</p>` : '';
       const buttons = on
-        ? `<button class="sync-secondary" type="button" onclick="PlannerGCal.sync(true)"${busy ? ' disabled' : ''}>${tokenValid() ? 'Sinkronkan sekarang' : 'Beri izin & sinkronkan'}</button> <button class="sync-secondary" type="button" onclick="PlannerGCal.switchAccount()">Ganti akun Google</button> <button class="sync-secondary" type="button" onclick="PlannerGCal.disconnect()">Putuskan</button>`
+        ? `<button class="sync-secondary" type="button" onclick="PlannerGCal.sync(true)"${busy ? ' disabled' : ''}>${(linked || tokenValid()) ? 'Sinkronkan sekarang' : 'Beri izin & sinkronkan'}</button> <button class="sync-secondary" type="button" onclick="PlannerGCal.switchAccount()">Ganti akun Google</button> <button class="sync-secondary" type="button" onclick="PlannerGCal.disconnect()">Putuskan</button>`
         : `<button class="sync-secondary" type="button" onclick="PlannerGCal.connect()">Hubungkan Google Calendar</button>`;
-      return `<div class="telegram-connect"><div class="telegram-heading">Google Calendar <span>${e(status)}</span></div><p>Tugas dikirim ke kalender "Planner" di akun Google yang kamu pilih (satu arah: Planner → Google Calendar).${on && acct ? ` Akun Google: <b>${e(acct)}</b>` : ''}</p>${buttons}${note ? `<p class="sync-foot">${e(note)}</p>` : ''}${lastText}</div>`;
+      return `<div class="telegram-connect"><div class="telegram-heading">Google Calendar <span>${e(status)}</span></div><p>Tugas dikirim ke kalender "Planner" di akun Google yang kamu pilih (satu arah: Planner → Google Calendar).${serverMode() ? ' Cukup hubungkan sekali; tidak perlu masuk atau memberi izin lagi sampai kamu menekan Putuskan atau keluar dari akun.' : ' Izin Google berlaku sekitar 1 jam. Isi <code>gcalWorkerUrl</code> di firebase-config.js agar cukup masuk sekali (lihat PANDUAN_GOOGLE_CALENDAR.md).'}${on && acct ? ` Akun Google: <b>${e(acct)}</b>` : ''}</p>${buttons}${note ? `<p class="sync-foot">${e(note)}</p>` : ''}${lastText}</div>`;
     },
     _debug: { evId, toEvent }
   };
@@ -245,5 +314,16 @@
     return true;
   };
   if (!hook()) setTimeout(hook, 500);
-  setInterval(() => { if (read(K.on, false) && tokenValid() && !busy && signature() !== lastSig) sync(false); }, 60000);
+  // Mode Worker: setelah akun Planner masuk, token Google diambil otomatis dan sinkronisasi berjalan tanpa tindakan apa pun.
+  (() => {
+    let tries = 0;
+    const wait = setInterval(() => {
+      tries++;
+      if (window.firebase && firebase.apps && firebase.apps.length) {
+        clearInterval(wait);
+        firebase.auth().onAuthStateChanged(u => { if (u && serverLinked() && read(K.on, false)) setTimeout(() => sync(false), 1500); refresh(); });
+      } else if (tries > 40) clearInterval(wait);
+    }, 500);
+  })();
+  setInterval(() => { if (read(K.on, false) && (tokenValid() || serverLinked()) && !busy && signature() !== lastSig) sync(false); }, 60000);
 })();

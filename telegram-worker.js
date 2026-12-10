@@ -43,13 +43,26 @@ function datePrefix(line) {
   return null;
 }
 function parseShiftHeading(value){const s=normalize(value).replace(/[,:;]+$/,'').replace(/^shift\s+/,'').trim();return ['pagi','sore','malam'].includes(s)?s[0].toUpperCase()+s.slice(1):null;}
+function toHM(hour,minute,period,hasMinutes){
+  if(hour>23||minute>59)return{error:'Jam tidak valid. Gunakan format 09.30 atau “jam 9 pagi”.'};
+  const p=normalize(period||'');if(p){if(hour>12&&hasMinutes){/* 24 jam eksplisit */}else{if(hour>12||hour===0)return{error:'Jam dengan keterangan pagi/siang/sore/malam harus memakai angka 1 sampai 12.'};if(hour===12)hour=['pagi','malam'].includes(p)?0:12;else if(['siang','sore','malam'].includes(p))hour+=12;}}
+  return{hm:`${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`};
+}
 function parseTaskTime(value){
+  /* Rentang: “09.00-10.30”, “jam 9 sampai jam 11”, “9.30 pagi - 11.00”. Tanpa “jam”/menit/pagi-sore, “5-10 halaman” tidak dianggap jam. */
+  const range=String(value).match(/\b(jam\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(pagi|siang|sore|malam)?\s*(?:-|–|—|s\/d|sd|sampai(?:\s+dengan)?|hingga)\s*(?:jam\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(pagi|siang|sore|malam)?(?![\d:.]*\d)/i);
+  if(range&&(range[1]||(range[3]!==undefined&&range[6]!==undefined)||range[4])){
+    const a=toHM(Number(range[2]),Number(range[3]||0),range[4],range[3]!==undefined),b=toHM(Number(range[5]),Number(range[6]||0),range[7]||range[4],range[6]!==undefined);
+    if(a.error)return{error:a.error};if(b.error)return{error:b.error};
+    if(b.hm<=a.hm)return{error:'Jam selesai harus setelah jam mulai. Contoh: 09.00-10.30.'};
+    const title=String(value).slice(0,range.index)+String(value).slice(range.index+range[0].length);
+    return{time:a.hm,endTime:b.hm,title:title.replace(/\s+/g,' ').replace(/^[\s,:;—-]+|[\s,:;—-]+$/g,'').trim()};
+  }
   const patterns=[/\b(?:jam\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(pagi|siang|sore|malam)\b/i,/\b(?:jam\s*)?(\d{1,2})[:.](\d{2})\b/i,/\bjam\s+(\d{1,2})\b/i];let m=null;
-  for(const re of patterns){m=String(value).match(re);if(m)break;}if(!m)return{time:'',title:String(value).trim()};
-  let hour=Number(m[1]),minute=Number(m[2]||0);if(hour>23||minute>59)return{error:'Jam tidak valid. Gunakan format 09.30 atau “jam 9 pagi”.'};
-  const period=normalize(m[3]||'');if(period){if(hour>12&&m[2]!==undefined){/* explicit 24-hour time */}else{if(hour>12||hour===0)return{error:'Jam dengan keterangan pagi/siang/sore/malam harus memakai angka 1 sampai 12.'};if(hour===12)hour=['pagi','malam'].includes(period)?0:12;else if(['siang','sore','malam'].includes(period))hour+=12;}}
-  const time=`${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`,title=String(value).slice(0,m.index)+String(value).slice(m.index+m[0].length);
-  return{time,title:title.replace(/\s+/g,' ').replace(/^[\s,:;—-]+|[\s,:;—-]+$/g,'').trim()};
+  for(const re of patterns){m=String(value).match(re);if(m)break;}if(!m)return{time:'',endTime:'',title:String(value).trim()};
+  const one=toHM(Number(m[1]),Number(m[2]||0),m[3],m[2]!==undefined);if(one.error)return{error:one.error};
+  const title=String(value).slice(0,m.index)+String(value).slice(m.index+m[0].length);
+  return{time:one.hm,endTime:'',title:title.replace(/\s+/g,' ').replace(/^[\s,:;—-]+|[\s,:;—-]+$/g,'').trim()};
 }
 function parsePriority(title) {
   let priority='Sedang',text=title;
@@ -82,7 +95,7 @@ function parsePlan(text, updateId) {
       if(!title)continue;
       if(title.length>90)return {error:`Judul tugas “${title.slice(0,35)}…” terlalu panjang (maksimal 90 karakter).`};
       const shift=timed.time?shiftFor(timed.time):currentShift;
-      items.push({id:`tg_${updateId}_${items.length+1}`,title,note:'',date:currentDate,time:timed.time,shift,priority:parsed.priority,done:false,updatedAt:Date.now(),...(targetName?{targetName,targetAmount:targetNum,targetUnit}:{})});
+      items.push({id:`tg_${updateId}_${items.length+1}`,title,note:'',date:currentDate,time:timed.time,endTime:timed.endTime||'',shift,priority:parsed.priority,done:false,updatedAt:Date.now(),...(targetName?{targetName,targetAmount:targetNum,targetUnit}:{})});
       if(items.length>30)return {error:'Maksimal 30 tugas dalam satu pesan. Bagi daftar menjadi beberapa pesan.'};
     }
   }
@@ -127,7 +140,7 @@ function dateLabel(iso,withYear=false){return new Intl.DateTimeFormat('id-ID',{t
 const shiftOrder=['Pagi','Sore','Malam'],shiftTimes={Pagi:'00.00-12.00',Sore:'12.00-17.00',Malam:'17.00-00.00'};
 function shiftFor(time,fallback='Pagi'){if(!time)return fallback;const[h,m]=time.split(':').map(Number),n=h*60+m;return n===0||n>=17*60?'Malam':n>=12*60?'Sore':'Pagi';}
 function taskShift(task){return task.shift||shiftFor(task.time);}
-function taskSummary(t,i){return `${i+1}. ${t.date} · Shift ${taskShift(t)}${t.time?` ${t.time}`:''} · ${t.title} · ${t.priority||'Sedang'}${t._label?` · ◎ ${t._label}`:''}`;}
+function taskSummary(t,i){return `${i+1}. ${t.date} · Shift ${taskShift(t)}${t.time?` ${t.time}${t.endTime?`–${t.endTime}`:' (selesai mengikuti planning berikutnya)'}`:''} · ${t.title} · ${t.priority||'Sedang'}${t._label?` · ◎ ${t._label}`:''}`;}
 async function stage(env,t,chatId,tasks){const path=`plannerTelegramPending/${chatId}`,old=await getDoc(env,t,path);if(old){const p=decodeFields(old.fields);if(Date.parse(p.expiresAt||'')>Date.now())return sendMessage(env,chatId,`Masih ada daftar yang menunggu konfirmasi:\n${p.summary}\n\nBalas “ya” untuk simpan, “batal” untuk membatalkan.`);await commit(env,t,[{delete:name(env,path),currentDocument:{updateTime:old.updateTime}}]);}
   const summary=tasks.map((x,i)=>taskSummary(x,i)).join('\n'),now=new Date();await commit(env,t,[createWrite(env,path,{uid:decodeFields((await getDoc(env,t,`plannerTelegramChats/${chatId}`)).fields).uid,tasks:tasks.map(({_label,...r})=>r),summary,createdAt:now,expiresAt:new Date(now.getTime()+10*60*1000)})]);
   return sendMessage(env,chatId,`Saya memahami ${tasks.length} tugas:\n${summary}\n\nBalas “ya” untuk memasukkan semuanya ke Planner, atau “batal” untuk membatalkan. Konfirmasi berlaku 10 menit.`);}
@@ -157,7 +170,7 @@ async function renderPlannerPng(tasks,from,to,owner=''){
   rect(0,0,W,105,'#101A2A');rect(0,101,W,4,'#4F8CFF');text(margin,25,owner?`PLANNER ${String(owner).slice(0,16)}`:'PLANNER','#EDF4FF',4);text(margin,70,dates.length===1?dateLabel(from,true):`${dateLabel(from,true)} - ${dateLabel(to,true)}`,'#8EA0BA',2);
   let y=126;for(const day of dates){const list=grouped.get(day);text(margin,y,dateLabel(day,true),'#4F8CFF',3);text(W-160,y,`${list.length} TUGAS`,'#8EA0BA',2);y+=dayHeader;if(!list.length){rect(margin,y,W-margin*2,52,'#24334B');rect(margin+1,y+1,W-margin*2-2,50,'#101A2A');text(margin+18,y+17,'BELUM ADA TUGAS','#8EA0BA',2);y+=72;continue;}
     for(const shift of shiftOrder){const group=list.filter(t=>taskShift(t)===shift).sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99')||Number(a.done)-Number(b.done)||String(a.title).localeCompare(String(b.title)));if(!group.length)continue;const shiftLabel=`${shiftTimes[shift]}  ${group.length} TUGAS`;rect(margin,y,W-margin*2,32,'#172A48');text(margin+12,y+8,`SHIFT ${shift}`,'#7FB0FF',2);text(W-margin-shiftLabel.length*12,y+8,shiftLabel,'#8EA0BA',2);y+=40;
-      for(const task of group){const lines=wrap(task.title,64),h=lines.length>1?82:66;rect(margin,y,W-margin*2,h,'#24334B');rect(margin+1,y+1,W-margin*2-2,h-2,'#101A2A');rect(margin,y,5,h,task.priority==='Tinggi'?'#E0736B':task.priority==='Rendah'?'#5FB48A':'#F1B866');text(margin+20,y+12,lines[0],'#EDF4FF',2);if(lines[1])text(margin+20,y+31,lines[1],'#EDF4FF',2);const meta=`${task.time?task.time+'  |  ':''}${task.done?'SELESAI':'BELUM SELESAI'}  |  PRIORITAS ${task.priority||'SEDANG'}`;text(margin+20,y+h-19,meta,task.done?'#6FD0A0':'#8EA0BA',2);y+=h+10;}
+      for(const task of group){const lines=wrap(task.title,64),h=lines.length>1?82:66;rect(margin,y,W-margin*2,h,'#24334B');rect(margin+1,y+1,W-margin*2-2,h-2,'#101A2A');rect(margin,y,5,h,task.priority==='Tinggi'?'#E0736B':task.priority==='Rendah'?'#5FB48A':'#F1B866');text(margin+20,y+12,lines[0],'#EDF4FF',2);if(lines[1])text(margin+20,y+31,lines[1],'#EDF4FF',2);const meta=`${task.time?task.time+(task.endTime?'-'+task.endTime:'')+'  |  ':''}${task.done?'SELESAI':'BELUM SELESAI'}  |  PRIORITAS ${task.priority||'SEDANG'}`;text(margin+20,y+h-19,meta,task.done?'#6FD0A0':'#8EA0BA',2);y+=h+10;}
       y+=2;
     }
     y+=6;
@@ -180,7 +193,7 @@ function realizationMatchText(s){return normalize(s).replace(/^[✓✅\s]*(?:(?:
 function realizationScore(input,title){const a=realizationMatchText(input),b=realizationMatchText(title);if(!a||!b)return 0;if(a===b)return 1;if(a.includes(b)||b.includes(a))return .92;const aa=new Set(a.split(' ')),bb=[...new Set(b.split(' '))],overlap=bb.filter(x=>aa.has(x)).length;return bb.length?overlap/bb.length:0}
 function realizationAmount(raw,unit){const m=String(raw).match(/\b(\d+(?:[.,]\d+)?)\s*(menit|menit-an|jam|jam-an|halaman|lembar|kali|buah|butir|km|kilometer|poin|buku|bab|episode|persen|%|rupiah|ribu|juta|biji|sesi|hari|kg|kilogram|liter)(?![a-z0-9])/i);if(!m)return null;const expected=normalize(unit),actual=normalize(m[2]);const aliases={kilometer:'km','menit-an':'menit','jam-an':'jam',persen:'%',kilogram:'kg',buah:'biji'};return (aliases[expected]||expected)===(aliases[actual]||actual)?Number(m[1].replace(',','.')):null}
 function realizationAmountPlus(raw,unit){const base=realizationAmount(raw,unit);if(base!==null)return base;const m=String(raw).match(/(?:^|\s)\+\s*(\d+(?:[.,]\d+)?)(?:\s*([a-zA-Z%]+))?(?![a-zA-Z0-9])/);if(!m)return null;if(m[2])return realizationAmount(`${m[1]} ${m[2]}`,unit);return Number(m[1].replace(',','.'))}
-function planProgressValue(plan,plans,tasks){const kids=plans.filter(x=>x.parentId===plan.id);if(kids.length){const earned=kids.reduce((sum,k)=>sum+Number(k.target||0)*planProgressValue(k,plans,tasks).percent/100,0);return{actual:earned,target:Number(plan.target)||0,percent:Number(plan.target)?Math.max(0,Math.min(100,earned/Number(plan.target)*100)):0}}const actual=Number(plan.actual||0)+tasks.filter(t=>t.done&&t.targetPlanId===plan.id&&t.date===plan.periodStart).reduce((sum,t)=>sum+(Number(t.targetContribution)||1),0),target=Number(plan.target)||0;return{actual,target,percent:target?Math.max(0,Math.min(100,actual/target*100)):0}}
+function planProgressValue(plan,plans,tasks,depth=0){const kids=plans.filter(x=>x.parentId===plan.id),own=Number(plan.actual||0)+tasks.filter(t=>t.done&&t.targetPlanId===plan.id&&t.date===plan.periodStart).reduce((sum,t)=>sum+(Number(t.targetContribution)||1),0),target=Number(plan.target)||0,sum=depth>8?0:kids.reduce((n,c)=>n+planProgressValue(c,plans,tasks,depth+1).actual,0),actual=kids.length?Math.max(own,sum):own;return{actual,target,percent:target?Math.max(0,Math.min(100,actual/target*100)):0}}
 function planPaceText(plan,percent){const dn=s=>Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5,s=dn(plan.periodStart),d=new Date(`${plan.periodStart}T12:00:00Z`);let end=plan.periodStart;if(plan.periodType==='year')end=`${d.getUTCFullYear()}-12-31`;else if(plan.periodType==='month')end=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).toISOString().slice(0,10);else if(plan.periodType==='week')end=addDays(plan.periodStart,6);const e=dn(end),t=dn(todayJakarta());if(percent>=100)return' · tercapai 🎉';if(plan.periodType==='day'||t<s||t>e)return'';const diff=percent-(t-s)/(e-s+1)*100;return diff>=5?' · di depan jadwal':diff>-10?' · sesuai jalur':` · tertinggal ${Math.round(-diff)}% dari jadwal`}
 async function stageRealization(env,t,chatId,updates,summary,date){const path=`plannerTelegramPending/${chatId}`,old=await getDoc(env,t,path);if(old){const current=decodeFields(old.fields);if(Date.parse(current.expiresAt||'')>Date.now())return sendMessage(env,chatId,`Masih ada pesan yang menunggu konfirmasi:\n${current.summary}\n\nBalas “ya” untuk mencatatnya atau “batal”.`);await commit(env,t,[{delete:name(env,path),currentDocument:{updateTime:old.updateTime}}])}const map=await getDoc(env,t,`plannerTelegramChats/${chatId}`),uid=decodeFields(map?.fields||{}).uid,now=new Date();await commit(env,t,[createWrite(env,path,{uid,kind:'realization',tasks:updates,summary,date,createdAt:now,expiresAt:new Date(now.getTime()+10*60*1000)})]);return sendMessage(env,chatId,`Saya cocokkan realisasi ${dateLabel(date,true)}:\n${summary}\n\nBalas “ya” untuk mencatat progres ini atau “batal”. Konfirmasi berlaku 10 menit.`)}
 async function startRealization(env,t,chatId,text){const{date,items,skipped}=parseRealizationRequest(text),path=`plannerTelegramPending/${chatId}`,pending=await getDoc(env,t,path);if(pending&&Date.parse(decodeFields(pending.fields).expiresAt||'')>Date.now())return sendMessage(env,chatId,'Masih ada pesan yang menunggu konfirmasi. Balas “ya” atau “batal” dahulu.');const mapDoc=await getDoc(env,t,`plannerTelegramChats/${chatId}`),mapping=decodeFields(mapDoc?.fields||{}),doc=await getDoc(env,t,`users/${mapping.uid}/planner/main`);if(!doc)return sendMessage(env,chatId,'Data Planner belum ditemukan. Buka Planner dan coba lagi.');const state=decodeFields(doc.fields).state||{},tasks=Array.isArray(state.tasks)?state.tasks:[],plans=Array.isArray(state.plans)?state.plans:[],dayTasks=tasks.filter(x=>x.date===date);if(!items.length){const agenda=dayTasks.length?dayTasks.map(x=>`${x.done?'✓':'•'} ${x.title}${x.time?` (${x.time})`:''}`).join('\n'):'Belum ada planning untuk tanggal ini.';return sendMessage(env,chatId,`Planning ${dateLabel(date,true)}:\n${agenda}\n\nUntuk mencatat, kirim:\nRealisasi ${date===todayJakarta()?'hari ini':date}:\n1. nama planning ✅\n2. nama planning ✅`)}if(!dayTasks.length)return sendMessage(env,chatId,`Tidak ada planning pada ${dateLabel(date,true)}. Buat planning lebih dulu dari Planner atau Telegram.`);const updates=[],unmatched=[],used=new Set(),meta=new Map();for(const item of items){const ranked=dayTasks.map(task=>({task,score:realizationScore(item,task.title)})).sort((a,b)=>b.score-a.score);if(!ranked.length||ranked[0].score<.6){unmatched.push(item);continue}const tied=ranked.filter(r=>r.score===ranked[0].score);if(tied.length>1&&new Set(tied.map(r=>normalize(r.task.title))).size>1){unmatched.push(item);continue}const pick=tied.find(r=>!r.task.done&&!used.has(r.task))||tied.find(r=>!used.has(r.task));if(!pick){unmatched.push(item);continue}used.add(pick.task);const task=pick.task,plan=plans.find(p=>p.id===task.targetPlanId&&p.periodType==='day'&&p.periodStart===date),amount=plan?realizationAmountPlus(item,plan.unit):null,planned=plan?(Number(task.plannedContribution)||Number(task.targetContribution)||1):null;meta.set(task.id,{plan,amount,planned,bad:plan&&amount===null&&/(?:^|\s)\+\s*\d/.test(item)});updates.push({...task,done:true,...(amount!==null?{targetContribution:amount}:{}),...(plan?{plannedContribution:planned}:{}),updatedAt:Date.now(),realizedAt:new Date().toISOString()})}if(!updates.length){const options=dayTasks.map(x=>`• ${x.title}`).join('\n');return sendMessage(env,chatId,`Saya belum dapat mencocokkan realisasi dengan planning ${dateLabel(date,true)}.\nPlanning hari itu:\n${options}\n\nKirim ulang dengan nama planning yang lebih mirip.`)}const summary=updates.map(x=>{const old=dayTasks.find(y=>y.id===x.id),m=meta.get(x.id);let extra='';if(m&&m.plan){const got=m.amount!==null?m.amount:m.planned,diff=Math.round((got-m.planned)*100)/100,f=n=>Number(n).toLocaleString('id-ID',{maximumFractionDigits:2});extra=` · ${f(got)} ${m.plan.unit} (${diff>0?`rencana ${f(m.planned)} · lebih ${f(diff)}`:diff<0?`rencana ${f(m.planned)} · kurang ${f(-diff)}`:`sesuai rencana ${f(m.planned)}`})${m.bad?` ⚠ satuan pada angka + tidak sama dengan ${m.plan.unit}, dipakai angka rencana`:''}`}return`${x.done?'✓':'•'} ${x.title}${extra}${old.done?' · sudah tercatat':''}`}).join('\n')+(unmatched.length?`\n\nBelum cocok (tidak akan dicatat):\n${unmatched.map(x=>`• ${x}`).join('\n')}`:'')+(skipped.length?`\n\nTidak dicentang (tidak dicatat):\n${skipped.map(x=>`• ${x}`).join('\n')}`:'');return stageRealization(env,t,chatId,updates,summary,date)}
@@ -229,4 +242,57 @@ async function processMessage(env,update){const m=update.message;if(!m?.text||!m
   if(/^\/?realisasi\b/i.test(text))return startRealization(env,auth.token,chatId,text);if(isDownload(text))return exportPlanner(env,auth.token,chatId,text);
   const parsed=parsePlan(text,update.update_id);if(parsed.error)return sendMessage(env,chatId,parsed.error);if(parsed.tasks.some(x=>x.targetName)){const r=await resolveTargets(env,auth.token,decodeFields(map0.fields).uid,parsed.tasks);if(r.error)return sendMessage(env,chatId,r.error)}return stage(env,auth.token,chatId,parsed.tasks);
 }
-export default { async fetch(request,env){if(request.method!=='POST')return new Response('Planner Telegram Worker is ready.',{status:200});const secret=request.headers.get('X-Telegram-Bot-Api-Secret-Token')||'';if(!env.TELEGRAM_WEBHOOK_SECRET||secret!==env.TELEGRAM_WEBHOOK_SECRET)return new Response('Unauthorized',{status:401});let update;try{update=await request.json();await processMessage(env,update);}catch(e){console.error('Planner Telegram update failed:',e.message,e.stack||'');const chatId=update?.message?.chat?.id;if(chatId&&env.TELEGRAM_BOT_TOKEN)try{await sendMessage(env,chatId,'Pesan belum berhasil diproses. Periksa konfigurasi Worker dan Firebase Rules, lalu kirim ulang.');}catch(_){} }return new Response('ok',{status:200});} };
+
+/* ===== Google Calendar: masuk sekali, izin jangka panjang disimpan di Worker (KV) ===== */
+function gcalCors(request,env){const o=request.headers.get('Origin')||'',allow=String(env.ALLOWED_ORIGIN||'*').split(',').map(x=>x.trim()).filter(Boolean),any=allow.includes('*');return{'Access-Control-Allow-Origin':any?'*':(allow.includes(o)?o:allow[0]||'null'),'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type','Access-Control-Max-Age':'86400','Vary':'Origin'}}
+function gjson(body,status,cors){return new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...cors}})}
+async function gcalUser(env,idToken){
+  if(!idToken||typeof idToken!=='string')return null;
+  const r=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(env.FIREBASE_API_KEY||'')}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken})});
+  if(!r.ok)return null;const j=await r.json().catch(()=>({})),uid=j.users&&j.users[0]&&j.users[0].localId;if(!uid)return null;
+  const allowed=String(env.GCAL_ALLOWED_UIDS||'').split(',').map(x=>x.trim()).filter(Boolean);
+  return allowed.length&&!allowed.includes(uid)?null:uid;
+}
+async function googleOAuth(env,params){
+  const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,...params})});
+  const j=await r.json().catch(()=>({}));return{ok:r.ok,json:j};
+}
+async function googleRevoke(token){try{await fetch('https://oauth2.googleapis.com/revoke',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token})})}catch(_){}}
+async function handleGcal(request,env,path){
+  const cors=gcalCors(request,env);
+  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
+  if(request.method!=='POST')return gjson({error:'method',message:'Gunakan POST.'},405,cors);
+  if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET||!env.GCAL_KV)return gjson({error:'not_configured',message:'Worker belum diatur untuk Google Calendar: isi GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, dan pasang KV bernama GCAL_KV (lihat PANDUAN_GOOGLE_CALENDAR.md).'},501,cors);
+  let body={};try{body=await request.json()}catch(_){return gjson({error:'bad_request',message:'Isi permintaan tidak valid.'},400,cors)}
+  const uid=await gcalUser(env,body.idToken);
+  if(!uid)return gjson({error:'unauthorized',message:'Akun Planner tidak dikenali. Masuk lagi di Planner lalu coba kembali.'},401,cors);
+  const key=`gcal:${uid}`;
+  if(path==='/gcal/connect'){
+    if(!body.code||typeof body.code!=='string')return gjson({error:'bad_request',message:'Kode izin Google tidak ada.'},400,cors);
+    const r=await googleOAuth(env,{code:body.code,grant_type:'authorization_code',redirect_uri:'postmessage'});
+    if(!r.ok)return gjson({error:'exchange_failed',message:'Google menolak kode izin: '+(r.json.error_description||r.json.error||'tidak diketahui')},400,cors);
+    if(!r.json.refresh_token){
+      /* Izin sudah pernah diberikan sehingga Google tidak mengirim izin jangka panjang. Cabut agar pemberian berikutnya menghasilkan satu. */
+      await googleRevoke(r.json.access_token);await env.GCAL_KV.delete(key);
+      return gjson({error:'need_consent',message:'Google belum mengirim izin jangka panjang. Izin lama sudah dicabut; tekan “Hubungkan Google Calendar” sekali lagi dan setujui.'},409,cors);
+    }
+    await env.GCAL_KV.put(key,JSON.stringify({rt:r.json.refresh_token,at:Date.now()}));
+    return gjson({ok:true,access_token:r.json.access_token,expires_in:r.json.expires_in||3600},200,cors);
+  }
+  if(path==='/gcal/token'){
+    const raw=await env.GCAL_KV.get(key);if(!raw)return gjson({error:'not_connected',message:'Google Calendar belum dihubungkan.'},404,cors);
+    let rec;try{rec=JSON.parse(raw)}catch(_){await env.GCAL_KV.delete(key);return gjson({error:'not_connected',message:'Data izin rusak. Hubungkan ulang.'},404,cors)}
+    const r=await googleOAuth(env,{refresh_token:rec.rt,grant_type:'refresh_token'});
+    if(!r.ok){
+      if(r.json.error==='invalid_grant'){await env.GCAL_KV.delete(key);return gjson({error:'not_connected',message:'Izin Google sudah dicabut atau kedaluwarsa. Hubungkan ulang.'},401,cors)}
+      return gjson({error:'google_error',message:'Google belum bisa memberi token: '+(r.json.error_description||r.json.error||'coba lagi')},502,cors);
+    }
+    return gjson({ok:true,access_token:r.json.access_token,expires_in:r.json.expires_in||3600},200,cors);
+  }
+  if(path==='/gcal/disconnect'){
+    const raw=await env.GCAL_KV.get(key);if(raw){try{await googleRevoke(JSON.parse(raw).rt)}catch(_){}await env.GCAL_KV.delete(key)}
+    return gjson({ok:true},200,cors);
+  }
+  return gjson({error:'not_found',message:'Alamat tidak dikenal.'},404,cors);
+}
+export default { async fetch(request,env){const _path=new URL(request.url).pathname;if(_path.startsWith('/gcal/'))return handleGcal(request,env,_path);if(request.method!=='POST')return new Response('Planner Telegram Worker is ready.',{status:200});const secret=request.headers.get('X-Telegram-Bot-Api-Secret-Token')||'';if(!env.TELEGRAM_WEBHOOK_SECRET||secret!==env.TELEGRAM_WEBHOOK_SECRET)return new Response('Unauthorized',{status:401});let update;try{update=await request.json();await processMessage(env,update);}catch(e){console.error('Planner Telegram update failed:',e.message,e.stack||'');const chatId=update?.message?.chat?.id;if(chatId&&env.TELEGRAM_BOT_TOKEN)try{await sendMessage(env,chatId,'Pesan belum berhasil diproses. Periksa konfigurasi Worker dan Firebase Rules, lalu kirim ulang.');}catch(_){} }return new Response('ok',{status:200});} };

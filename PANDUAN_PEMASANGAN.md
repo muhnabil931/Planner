@@ -149,3 +149,15 @@ Worker mencocokkan setiap baris dengan planning pada tanggal tersebut, lalu memi
 - **Di aplikasi:** setiap tugas yang ditautkan ke target harian menampilkan chip `◎ nama target · +nilai satuan · persen`. Saat tugas dicentang, muncul pesan progres berantai (harian → mingguan → bulanan → tahunan). Kartu **Target berjalan** di samping agenda menampilkan semua target yang aktif hari ini. Kartu di tab **Target bertingkat** menampilkan status jadwal (Di depan jadwal, Sesuai jalur, atau Tertinggal), sisa target, dan jumlah tugas yang sudah terealisasi.
 - **Di Telegram:** balasan setelah Anda menjawab **ya** pada realisasi memuat progres tiap tingkat target, sisa target, dan status jadwal. Perubahan ini ada di `telegram-worker.js`, jadi worker harus dipasang ulang (`wrangler deploy`) agar berlaku.
 - Status jadwal membandingkan persentase capaian dengan porsi waktu yang sudah lewat pada periode itu. Target harian tidak diberi status jadwal.
+
+## 9. Jam mulai dan selesai planning
+
+- **Di Planner:** form tugas punya kolom **Mulai** dan **Selesai**. Isi keduanya untuk waktu yang tepat. Jika **Selesai** dikosongkan, jam selesai otomatis mengikuti jam mulai planning berikutnya di hari yang sama (maksimal 4 jam; planning terakhir mendapat 1 jam). Daftar tugas menampilkan rentang seperti `09:00–10:30` dan tanda *otomatis* bila jam selesai tidak diisi.
+- **Di Telegram:** tulis jam mulai saja (`Review proposal jam 09.30`) atau rentang: `Rapat 09.00-10.30`, `Belajar jam 9 sampai jam 11`, `Olahraga jam 6 pagi - 7 pagi`, `Kerja 14.00 s/d 16.30`. Angka seperti `5-10 halaman` tidak dianggap jam. Jika hanya jam mulai yang ditulis, bot menjelaskan bahwa jam selesai mengikuti planning berikutnya.
+- **Google Calendar:** event memakai jam yang sama. Lihat `PANDUAN_GOOGLE_CALENDAR.md` untuk login sekali tanpa izin ulang.
+- Setelah mengganti `telegram-worker.js`, deploy ulang Worker.
+
+## 10. Capaian bergulir ke target utama
+
+Capaian dihitung dalam satuan aslinya tanpa dibatasi 100% per turunan. Target induk memakai yang lebih besar antara catatan capaian induk itu sendiri dan jumlah capaian turunannya. Contoh: target pekan 60 halaman, rencana Senin 15, tetapi hari Senin sudah selesai 60. Target pekan langsung 100%, lalu ikut menambah target bulanan dan tahunan. Aturan yang sama berlaku di aplikasi dan di balasan Telegram.
+

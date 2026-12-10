@@ -20,8 +20,12 @@ function movePlan(id,dir){const p=plans.find(x=>x.id===id);if(!p)return;const si
 document.addEventListener('click',e=>{const mv=e.target.closest('[data-pmove]');if(mv&&!mv.disabled){e.preventDefault();movePlan(mv.dataset.pmove,Number(mv.dataset.dir))}});
 (()=>{const st=document.createElement('style');st.textContent='.plan-actions .plan-move{min-width:30px;font-weight:700}.plan-actions .plan-move[disabled]{opacity:.3;cursor:default}';document.head.appendChild(st)})();
 function pActual(p){return Number(p.actual||0)+tasks.filter(t=>t.done&&t.targetPlanId===p.id&&t.date===p.periodStart).reduce((sum,t)=>sum+(Number(t.targetContribution)||1),0)}
-function pPct(p,depth=0){if(depth>8)return 0;const kids=pKids(p),n=kids.length?kids.reduce((s,c)=>s+(Number(c.target)||0)*pPct(c,depth+1)/100,0)/p.target*100:pActual(p)/p.target*100;return Math.max(0,Math.min(100,n||0))}
-function pNode(p,depth=0){const kids=pKids(p),pct=pPct(p),next={year:'month',month:'week',week:'day'}[p.periodType];return `<article class="plan-card ${depth?'child':''}"><div class="plan-head"><div><div class="plan-name">${esc(p.title)}</div><div class="plan-meta">${pType(p.periodType)} · ${pLabel(p)}</div></div><div class="plan-actions">${moveBtns(p)}${next?`<button data-breakdown="${p.id}">＋ Tambah ${pType(next).toLowerCase()}</button>`:''}<button data-pedit="${p.id}">Edit</button><button class="danger" data-pdelete="${p.id}">Hapus</button></div></div><div class="plan-progress"><div class="progress-bar"><i style="width:${pct}%"></i></div><b>${Math.round(pct)}%</b></div><div class="plan-amount">${kids.length?'Capaian target turunan':`Capaian ${pActual(p).toLocaleString('id-ID')}`} · target ${Number(p.target).toLocaleString('id-ID')} ${esc(p.unit)}</div>${paceHTML(p,kids)}${depth>6?'':kids.map(c=>pNode(c,depth+1)).join('')}</article>`}
+/* Capaian dihitung dalam satuan asli (tanpa dibatasi 100% per turunan) lalu digulung ke atas:
+   target induk = yang lebih besar antara catatan capaian induk sendiri dan jumlah capaian turunannya.
+   Jadi 60 halaman yang selesai di hari Senin langsung menuntaskan target pekan itu, dan ikut naik ke bulan serta tahun. */
+function pAmount(p,depth=0){if(depth>8)return 0;const kids=pKids(p),own=Number(pActual(p))||0;if(!kids.length)return own;const sum=kids.reduce((s,c)=>s+pAmount(c,depth+1),0);return Math.max(own,sum)}
+function pPct(p,depth=0){const t=Number(p.target)||0;if(depth>8||t<=0)return 0;return Math.max(0,Math.min(100,pAmount(p)/t*100))}
+function pNode(p,depth=0){const kids=pKids(p),pct=pPct(p),next={year:'month',month:'week',week:'day'}[p.periodType];return `<article class="plan-card ${depth?'child':''}"><div class="plan-head"><div><div class="plan-name">${esc(p.title)}</div><div class="plan-meta">${pType(p.periodType)} · ${pLabel(p)}</div></div><div class="plan-actions">${moveBtns(p)}${next?`<button data-breakdown="${p.id}">＋ Tambah ${pType(next).toLowerCase()}</button>`:''}<button data-pedit="${p.id}">Edit</button><button class="danger" data-pdelete="${p.id}">Hapus</button></div></div><div class="plan-progress"><div class="progress-bar"><i style="width:${pct}%"></i></div><b>${Math.round(pct)}%</b></div><div class="plan-amount">Capaian ${Number(pAmount(p).toFixed(2)).toLocaleString('id-ID')}${kids.length?' (gabungan turunan &amp; catatan sendiri)':''} · target ${Number(p.target).toLocaleString('id-ID')} ${esc(p.unit)}</div>${paceHTML(p,kids)}${depth>6?'':kids.map(c=>pNode(c,depth+1)).join('')}</article>`}
 function brokenPlanCard(p){return `<article class="plan-card"><div class="plan-head"><div><div class="plan-name">${esc(p.title||'Target tanpa nama')}</div><div class="plan-meta">Data target ini tidak lengkap. Hapus lalu buat ulang.</div></div><div class="plan-actions"><button class="danger" data-pdelete="${esc(p.id)}">Hapus</button></div></div></article>`}
 function planRoots(){
   const ids=new Set(plans.map(x=>x.id)),roots=plans.filter(x=>!x.parentId||!ids.has(x.parentId)),seen=new Set();
@@ -41,11 +45,11 @@ function fillTaskPlanOptions(date,selected=''){const select=$('#taskPlanTarget')
 $('#due').addEventListener('change',()=>fillTaskPlanOptions($('#due').value));$('#taskPlanTarget').addEventListener('change',()=>{$('#taskContributionWrap').hidden=!$('#taskPlanTarget').value;syncContributionStep()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b){const t=tasks.find(x=>x.id===b.dataset.edit);if(t){fillTaskPlanOptions(t.date,t.targetPlanId||'');$('#taskContribution').value=t.targetContribution||1}}});
 $('#addBtn').onclick=()=>{editingTaskId=null;$('#taskForm').reset();$('#taskModalTitle').textContent='Tambahkan tugas';$('#due').value=todayISO;fillTaskPlanOptions(todayISO);$('#taskContribution').value=1;$('#taskTime').value='';$('#shiftInput').value='Pagi';$('#shiftInput').disabled=false;$('#priorityInput').value='Sedang';$('#modal').classList.add('open');$('#title').focus()};
-$('#taskForm').onsubmit=e=>{e.preventDefault();const time=$('#taskTime').value,vals={title:$('#title').value.trim(),note:$('#note').value.trim(),date:$('#due').value,time,shift:time?shiftForTime(time):$('#shiftInput').value,priority:$('#priorityInput').value,targetPlanId:$('#taskPlanTarget').value||null,targetContribution:Number($('#taskContribution').value)||1,updatedAt:Date.now()};if(editingTaskId){tasks=tasks.map(t=>t.id===editingTaskId?{...t,...vals}:t);toast('Tugas diperbarui')}else{tasks.push({id:crypto.randomUUID(),...vals,done:false});toast('Tugas berhasil ditambahkan')}editingTaskId=null;save();e.target.reset();$('#taskModalTitle').textContent='Tambahkan tugas';$('#shiftInput').disabled=false;$('#modal').classList.remove('open')};
+$('#taskForm').onsubmit=e=>{e.preventDefault();const time=$('#taskTime').value,endTime=$('#taskEndTime').value;if(endTime&&!time){toast('Isi jam mulai terlebih dahulu');return}if(endTime&&endTime<=time){toast('Jam selesai harus setelah jam mulai');return}const vals={title:$('#title').value.trim(),note:$('#note').value.trim(),date:$('#due').value,time,endTime:endTime||'',shift:time?shiftForTime(time):$('#shiftInput').value,priority:$('#priorityInput').value,targetPlanId:$('#taskPlanTarget').value||null,targetContribution:Number($('#taskContribution').value)||1,updatedAt:Date.now()};if(editingTaskId){tasks=tasks.map(t=>t.id===editingTaskId?{...t,...vals}:t);toast('Tugas diperbarui')}else{tasks.push({id:crypto.randomUUID(),...vals,done:false});toast('Tugas berhasil ditambahkan')}editingTaskId=null;save();e.target.reset();$('#taskModalTitle').textContent='Tambahkan tugas';$('#shiftInput').disabled=false;$('#modal').classList.remove('open')};
 
 /* ===== Progres target yang berjalan seiring realisasi ===== */
-const fmtN=n=>(Number(n)||0).toLocaleString('id-ID',{maximumFractionDigits:2});
-const dayNum=s=>{s=String(s||'');const n=Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5;return Number.isFinite(n)?n:NaN};
+function fmtN(n){return (Number(n)||0).toLocaleString('id-ID',{maximumFractionDigits:2})}
+function dayNum(s){s=String(s||'');const n=Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5;return Number.isFinite(n)?n:NaN}
 function planEnd(p){const d=new Date(p.periodStart+'T12:00:00');if(isNaN(d))return String(p.periodStart||'');if(p.periodType==='year')return d.getFullYear()+'-12-31';if(p.periodType==='month')return iso(new Date(d.getFullYear(),d.getMonth()+1,0,12));if(p.periodType==='week'){d.setDate(d.getDate()+6);return iso(d)}return p.periodStart}
 function planRemain(p){return Math.max(0,Number(p.target)*(1-pPct(p)/100))}
 function paceInfo(p){
@@ -66,7 +70,7 @@ function chainText(p){return targetChain(p).map(x=>`${pType(x.periodType)} ${Mat
 /* Chip target di tiap tugas: terlihat tugas ini menambah berapa ke target mana */
 const _taskHTML=taskHTML;
 taskHTML=function(t){
-  const html=_taskHTML(t);try{return _chipTask(t,html)}catch(e){console.error(e);return html}
+  const html=_taskHTML(t);try{return _rangeTask(t,_chipTask(t,html))}catch(e){console.error(e);return html}
 };
 function _chipTask(t,html){
   const p=t.targetPlanId&&plans.find(x=>x.id===t.targetPlanId);if(!p)return html;
@@ -81,7 +85,7 @@ function _renderRunning(){
   let c=document.getElementById('runningCard');
   if(!c){c=document.createElement('section');c.id='runningCard';c.className='side-card';side.insertBefore(c,side.children[1]||null)}
   const ord={day:0,week:1,month:2,year:3},act=plans.filter(p=>p.periodStart<=todayISO&&todayISO<=planEnd(p)).sort((a,b)=>ord[a.periodType]-ord[b.periodType]);
-  c.innerHTML='<h3 class="side-title">Target berjalan</h3>'+(act.length?act.map(p=>{try{const pct=Math.round(pPct(p)),i=paceInfo(p);return `<div class="run-item"><div class="run-top"><span class="run-name">${esc(p.title)}</span><b>${pct}%</b></div><div class="progress-bar"><i style="width:${pct}%"></i></div><div class="run-meta">${pType(p.periodType)} · <span class="pace-text ${i.cls}">${i.text}</span> · ${fmtN(pActual(p)+0)}/${fmtN(p.target)} ${esc(p.unit)}</div></div>`}catch(e){console.error(e);return''}}).join(''):'<div class="run-empty">Belum ada target aktif hari ini. Buat di tab “Target bertingkat”.</div>');
+  c.innerHTML='<h3 class="side-title">Target berjalan</h3>'+(act.length?act.map(p=>{try{const pct=Math.round(pPct(p)),i=paceInfo(p);return `<div class="run-item"><div class="run-top"><span class="run-name">${esc(p.title)}</span><b>${pct}%</b></div><div class="progress-bar"><i style="width:${pct}%"></i></div><div class="run-meta">${pType(p.periodType)} · <span class="pace-text ${i.cls}">${i.text}</span> · ${fmtN(pAmount(p))}/${fmtN(p.target)} ${esc(p.unit)}</div></div>`}catch(e){console.error(e);return''}}).join(''):'<div class="run-empty">Belum ada target aktif hari ini. Buat di tab “Target bertingkat”.</div>');
 }
 const _render=render;render=function(){_render();renderRunning()};
 const _renderPlans=renderPlans;renderPlans=function(){_renderPlans();renderRunning()};window.renderPlans=renderPlans;
@@ -89,8 +93,32 @@ const _renderPlans=renderPlans;renderPlans=function(){_renderPlans();renderRunni
 document.addEventListener('click',e=>{
   const c=e.target.closest('[data-check]');if(!c)return;
   const t=tasks.find(x=>x.id===c.dataset.check),p=t?.done&&t.targetPlanId&&plans.find(x=>x.id===t.targetPlanId);if(!p)return;
-  toast(`Terealisasi · ${p.title}: ${fmtN(pActual(p))}/${fmtN(p.target)} ${p.unit} · ${chainText(p)}`);
+  toast(`Terealisasi · ${p.title}: ${fmtN(pAmount(p))}/${fmtN(p.target)} ${p.unit} · ${chainText(p)}`);
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4500);
 });
 (()=>{const st=document.createElement('style');st.textContent=`.plan-pace{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:6px;font-size:12px;color:#91a3bc}.pace-badge{font-weight:700;border-radius:99px;padding:3px 9px;background:#1b2b44;color:#a9c9f0}.plan-pace.ok .pace-badge{background:#17352f;color:#a8e8c8}.plan-pace.ahead .pace-badge,.plan-pace.done .pace-badge{background:#123a46;color:#8ee3f2}.plan-pace.late .pace-badge{background:#492b31;color:#ffb8a8}.plan-pace.wait .pace-badge{background:#222c3c;color:#91a3bc}.task-target{font-size:11px;color:#8fb2f5;margin-top:5px}.task-target.got{color:#8ee3b4}.run-item{margin-bottom:15px}.run-item:last-child{margin-bottom:0}.run-top{display:flex;justify-content:space-between;gap:10px;font-size:13px}.run-name{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.run-top b{color:#9acbff}.run-item .progress-bar{margin-top:7px}.run-meta{font-size:11px;color:#91a3bc;margin-top:6px}.pace-text.ok,.pace-text.done{color:#8ee3b4}.pace-text.ahead{color:#8ee3f2}.pace-text.late{color:#ffb8a8}.run-empty{font-size:12px;color:#91a3bc;line-height:1.5}.toast{max-width:min(92vw,520px);text-align:center}`;document.head.appendChild(st)})();
 renderRunning();
+
+/* ===== Jam mulai & selesai planning ===== */
+var MAX_AUTO_MIN=240,DEFAULT_MIN=60;
+function hmMin(v){const m=/^(\d{2}):(\d{2})$/.exec(String(v||''));return m?Number(m[1])*60+Number(m[2]):NaN}
+function minHM(n){return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`}
+function taskPool(t){const all=typeof tasks!=='undefined'?tasks:[];if(!t.__p)return all;try{return window.PlannerSync?.scopeTasks?window.PlannerSync.scopeTasks(all).filter(x=>x.__p):[]}catch{return[]}}
+/* Jam selesai: pakai yang diisi; bila kosong, ikut jam mulai planning berikutnya di hari yang sama. */
+function taskEnd(t){
+  const s=hmMin(t&&t.time);if(isNaN(s))return'';
+  const e=hmMin(t.endTime);if(!isNaN(e)&&e>s)return minHM(e);
+  let next=Infinity;for(const x of taskPool(t)){if(!x||x.id===t.id||x.date!==t.date)continue;const m=hmMin(x.time);if(!isNaN(m)&&m>s&&m<next)next=m}
+  const end=next<Infinity?Math.min(next,s+MAX_AUTO_MIN):s+DEFAULT_MIN;
+  return minHM(Math.min(end,23*60+59));
+}
+function _rangeTask(t,html){
+  if(!t.time)return html;const end=taskEnd(t),auto=!(hmMin(t.endTime)>hmMin(t.time));
+  return html.replace(/<div class="task-time">[^<]*<\/div>/,`<div class="task-time">${esc(t.time)}–${esc(end)}${auto?' <span class="time-auto">otomatis</span>':''}</div>`);
+}
+(()=>{const st=document.createElement('style');st.textContent='.time-auto{font-weight:500;font-size:10px;color:#7f93ad;margin-left:4px}';document.head.appendChild(st)})();
+function syncEndField(){const start=$('#taskTime').value,end=$('#taskEndTime');end.disabled=!start;if(!start)end.value=''}
+$('#taskTime').addEventListener('input',syncEndField);$('#taskTime').addEventListener('change',syncEndField);
+const _addBtnClick=$('#addBtn').onclick;$('#addBtn').onclick=()=>{_addBtnClick();$('#taskEndTime').value='';syncEndField()};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(!b)return;const t=tasks.find(x=>x.id===b.dataset.edit);if(!t)return;syncEndField();$('#taskEndTime').value=t.endTime||''});
+if(typeof window.render==='function')render();
