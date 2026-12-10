@@ -61,7 +61,7 @@
     if (!user) return `<div class="sync-panel"><h2 id="syncTitle">Sinkronisasi lintas perangkat</h2><p>Masuk dengan email dan kata sandi yang sama di perangkat lain untuk melihat tugas dan target yang sama.</p>${status}<form class="sync-form" onsubmit="event.preventDefault();PlannerSync.authenticate(this,'login')"><input class="sync-field" type="email" name="email" placeholder="Email" autocomplete="username" required><input class="sync-field" type="password" name="password" placeholder="Kata sandi (minimal 6 karakter)" autocomplete="current-password" required><div class="sync-actions"><button class="sync-primary" type="submit">Masuk</button><button class="sync-secondary" type="button" onclick="PlannerSync.authenticate(this.form,'signup')">Buat akun</button></div></form><p class="sync-foot">Data di perangkat ini tetap tersimpan. Saat pertama kali masuk, tugas dan target lokal akan digabungkan ke akun.</p></div>`;
     const username=String(window.PLANNER_FIREBASE_CONFIG?.telegramBotUsername||'').replace(/^@/,''),botReady=username&&!username.startsWith('GANTI_');
     const telegram=`<div class="telegram-connect"><div class="telegram-heading">Telegram <span>${telegramChatId?'Terhubung':'Belum terhubung'}</span></div><p>Kirim daftar tugas sebagai pesan biasa, lalu minta Planner mengirim gambar PNG harian atau mingguan.</p><button class="sync-secondary" type="button" onclick="PlannerSync.createTelegramLink()">${telegramChatId?'Tautkan ulang Telegram':'Hubungkan bot Telegram'}</button>${linkCode?`<div class="telegram-link-code"><small>Kode tautan sekali pakai (berlaku 10 menit)</small><code>${esc(linkCode)}</code>${botReady?`<a href="https://t.me/${encodeURIComponent(username)}?start=${encodeURIComponent(linkCode)}" target="_blank" rel="noopener">Buka bot Planner ↗</a>`:`<span>Di bot, kirim: link ${esc(linkCode)}</span>`}</div>`:''}${telegramChatId?'<p class="sync-foot">Untuk melepas tautan, kirim “putuskan telegram” ke bot.</p>':''}</div>`;
-    return `<div class="sync-panel"><h2 id="syncTitle">Sinkronisasi aktif</h2><p>Perangkat yang masuk ke akun ini menggunakan tugas dan target bertingkat yang sama.</p>${status}<div class="sync-user"><b>Akun</b>${esc(user.email || 'Firebase')}</div>${telegram}<button class="sync-secondary" style="width:100%;margin-top:14px" onclick="PlannerSync.signOut()">Keluar dari akun</button><p class="sync-foot">Tugas lokal tetap ada setelah keluar. Untuk sinkronisasi, buka situs melalui HTTPS.</p></div>`;
+    return `<div class="sync-panel"><h2 id="syncTitle">Sinkronisasi aktif</h2><p>Perangkat yang masuk ke akun ini menggunakan tugas dan target bertingkat yang sama.</p>${status}<div class="sync-user"><b>Akun</b>${esc(user.email || 'Firebase')}</div>${telegram}${window.PlannerGCal ? window.PlannerGCal.panelHTML() : ''}<button class="sync-secondary" style="width:100%;margin-top:14px" onclick="PlannerSync.signOut()">Keluar dari akun</button><p class="sync-foot">Tugas lokal tetap ada setelah keluar. Untuk sinkronisasi, buka situs melalui HTTPS.</p></div>`;
   };
   const displayName = () => {
     if (!user) return '';
@@ -218,6 +218,7 @@
   };
 
   const api = {
+    refreshUI() { updateUI(); },
     initialize() {
       updateUI();
       if (!configReady()) return;
