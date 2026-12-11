@@ -32,7 +32,7 @@
     const idToken = await user.getIdToken();
     let res;
     try { res = await fetch(workerUrl() + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken, ...(body || {}) }) }); }
-    catch { throw new Error('Worker tidak terjangkau. Periksa gcalWorkerUrl dan koneksi internet.'); }
+    catch { throw new Error('Worker tidak terjangkau atau memblokir situs ini (CORS). Tekan “Periksa koneksi”, atau cek ALLOWED_ORIGIN di Worker: harus persis ' + location.origin + '.'); }
     let json = {};
     try { json = await res.json(); } catch { /* tanpa isi */ }
     if (!res.ok || json.error) { const err = new Error(json.message || json.error || ('Worker membalas ' + res.status)); err.code = json.error || ''; err.status = res.status; throw err; }
@@ -297,7 +297,7 @@
         const r = await fetch(workerUrl() + '/gcal/health');
         const h = await r.json();
         parts.push(h.ready ? 'Worker siap' : 'Worker belum lengkap: ' + (h.missing || []).join(', '));
-        if (h.originOk === false) parts.push('ALLOWED_ORIGIN tidak cocok dengan ' + location.origin);
+        if (h.originOk === false) parts.push('ALLOWED_ORIGIN di Worker (' + (h.allowedOrigins || []).join(', ') + ') tidak cocok dengan situs ini (' + location.origin + ')');
       } catch { setNote('Worker tidak terjangkau. Periksa gcalWorkerUrl dan pastikan Worker sudah di-deploy dengan kode terbaru.'); return; }
       try { await workerCall('/gcal/token', {}); parts.push('izin Google tersimpan di Worker'); }
       catch (e) { parts.push(e.code === 'not_connected' ? 'izin Google belum tersimpan (tekan Hubungkan)' : e.code === 'unauthorized' ? 'akun Planner tidak diizinkan (periksa GCAL_ALLOWED_UIDS)' : e.message); }
