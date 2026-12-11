@@ -13,8 +13,6 @@ window.PLANNER_FIREBASE_CONFIG = {
   memberUids: ["iaLlQgeE90O5kcRkAT75x1E4CX32", "SeWM8ggCMua8dMlYwdlb1XzcSjo1"],
   // Opsional: nama tampilan per UID, misalnya { "UID_AKUN": "Ayah", "UID_PASANGAN": "Bunda" }
   memberNames: { "iaLlQgeE90O5kcRkAT75x1E4CX32": "mass", "SeWM8ggCMua8dMlYwdlb1XzcSjo1": "adekk" },
-  },
-
-// Isi dengan akun Gcal
-gcalWorkerUrl: "https://planner.muhn931.workers.dev",
+  // Worker menyimpan izin jangka panjang; browser tidak perlu meminta izin berulang.
+  gcalWorkerUrl: "https://planner.muhn931.workers.dev",
 };
