@@ -75,3 +75,10 @@ Event memakai jam mulai dan selesai tugas. Jika jam selesai kosong, Planner mema
 | Izin Google sudah dicabut atau kedaluwarsa | Izin dicabut di akun Google, atau status consent screen masih *Testing* lebih dari 7 hari. Hubungkan ulang. |
 | redirect_uri_mismatch / origin_mismatch | Alamat situs belum ada di **Authorized JavaScript origins**. |
 | Google Calendar API belum diaktifkan | Aktifkan Calendar API di project yang sama. |
+
+## Periksa koneksi
+
+Tombol **Periksa koneksi** di kartu Google Calendar (menu Sinkronisasi) menampilkan dalam satu baris: apakah Worker siap (secret dan KV lengkap), apakah `ALLOWED_ORIGIN` cocok, apakah izin Google sudah tersimpan di Worker, dan apakah perangkat ini sudah tersambung. Gunakan ini lebih dulu jika izin masih diminta berulang.
+
+Saat kamu masuk ke Planner, jika Worker sudah menyimpan izin tetapi perangkat ini belum tahu (browser baru, data situs terhapus, atau sebelumnya memakai izin 1 jam), Planner menyambungkannya sendiri tanpa popup dan langsung sinkron.
+

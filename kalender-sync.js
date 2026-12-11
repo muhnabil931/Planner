@@ -60,6 +60,7 @@
       })();
       return pendingToken;
     }
+    if (serverMode() && !choose) return Promise.reject(new Error('Google Calendar belum tersambung ke Worker. Tekan “Hubungkan Google Calendar”.'));
     return new Promise((resolve, reject) => {
       if (!(window.google && google.accounts && google.accounts.oauth2)) {
         reject(new Error('Layanan Google belum termuat. Periksa koneksi internet lalu coba lagi.'));
@@ -225,6 +226,10 @@
     if (busy) return;
     if (!configured()) { setNote('Isi googleClientId di firebase-config.js terlebih dahulu.'); return; }
     if (!manual && !tokenValid() && !serverLinked()) return;
+    if (manual && serverMode() && !serverLinked()) {
+      try { await linkServer(false); write(K.on, true); }
+      catch (e) { setNote(e.message); if (typeof toast === 'function') toast(e.message); return; }
+    }
     busy = true; setNote('Menyinkronkan ke Google Calendar…');
     try {
       const cal = await ensureCalendar();
@@ -284,6 +289,21 @@
       await sync(true);
     },
     sync: manual => sync(manual !== false),
+    async check() {
+      if (!serverMode()) { setNote('gcalWorkerUrl belum diisi di firebase-config.js.'); return; }
+      setNote('Memeriksa Worker…');
+      const parts = [];
+      try {
+        const r = await fetch(workerUrl() + '/gcal/health');
+        const h = await r.json();
+        parts.push(h.ready ? 'Worker siap' : 'Worker belum lengkap: ' + (h.missing || []).join(', '));
+        if (h.originOk === false) parts.push('ALLOWED_ORIGIN tidak cocok dengan ' + location.origin);
+      } catch { setNote('Worker tidak terjangkau. Periksa gcalWorkerUrl dan pastikan Worker sudah di-deploy dengan kode terbaru.'); return; }
+      try { await workerCall('/gcal/token', {}); parts.push('izin Google tersimpan di Worker'); }
+      catch (e) { parts.push(e.code === 'not_connected' ? 'izin Google belum tersimpan (tekan Hubungkan)' : e.code === 'unauthorized' ? 'akun Planner tidak diizinkan (periksa GCAL_ALLOWED_UIDS)' : e.message); }
+      parts.push('status di perangkat ini: ' + (serverLinked() ? 'tersambung' : 'belum tersambung'));
+      setNote(parts.join(' · '));
+    },
     async disconnect() {
       if (serverMode() && read(K.srv, false)) { try { await workerCall('/gcal/disconnect', {}); } catch (e) { console.error(e); } write(K.srv, false); }
       try { if (token && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(token, () => {}); } catch { /* abaikan */ }
@@ -296,8 +316,8 @@
       const linked = serverLinked(), status = !on ? 'Belum terhubung' : (linked || tokenValid()) ? 'Terhubung' : 'Perlu izin ulang';
       const lastText = on && last ? `<p class="sync-foot">Terakhir tersinkron: ${e(new Date(last).toLocaleString('id-ID'))}</p>` : '';
       const buttons = on
-        ? `<div class="gcal-actions"><button class="sync-primary gcal-main-action" type="button" onclick="PlannerGCal.sync(true)"${busy ? ' disabled' : ''}>${(linked || tokenValid()) ? 'Sinkronkan sekarang' : 'Pulihkan koneksi & sinkronkan'}</button><div class="gcal-secondary-actions"><button class="sync-secondary" type="button" onclick="PlannerGCal.switchAccount()">Ganti akun Google</button><button class="sync-danger" type="button" onclick="PlannerGCal.disconnect()">Putuskan koneksi</button></div></div>`
-        : `<div class="gcal-actions"><button class="sync-primary gcal-main-action" type="button" onclick="PlannerGCal.connect()">Hubungkan Google Calendar</button></div>`;
+        ? `<div class="gcal-actions"><button class="sync-primary gcal-main-action" type="button" onclick="PlannerGCal.sync(true)"${busy ? ' disabled' : ''}>${(linked || tokenValid()) ? 'Sinkronkan sekarang' : 'Pulihkan koneksi & sinkronkan'}</button><div class="gcal-secondary-actions"><button class="sync-secondary" type="button" onclick="PlannerGCal.switchAccount()">Ganti akun Google</button><button class="sync-secondary" type="button" onclick="PlannerGCal.check()">Periksa koneksi</button><button class="sync-danger" type="button" onclick="PlannerGCal.disconnect()">Putuskan koneksi</button></div></div>`
+        : `<div class="gcal-actions"><button class="sync-primary gcal-main-action" type="button" onclick="PlannerGCal.connect()">Hubungkan Google Calendar</button>${serverMode() ? '<div class="gcal-secondary-actions"><button class="sync-secondary" type="button" onclick="PlannerGCal.check()">Periksa koneksi</button></div>' : ''}</div>`;
       return `<div class="telegram-connect gcal-card"><div class="telegram-heading"><span class="gcal-title">Google Calendar</span><span>${e(status)}</span></div><p class="gcal-description">Tugas dikirim ke kalender "Planner" di akun Google yang kamu pilih (satu arah: Planner → Google Calendar).${serverMode() ? ' Hubungkan sekali saja. Izin disimpan di Worker dan diperbarui otomatis; perangkat lain yang masuk ke akun Planner yang sama dapat menggunakannya tanpa persetujuan Google berulang.' : ' Izin Google berlaku sekitar 1 jam. Isi <code>gcalWorkerUrl</code> di firebase-config.js agar cukup memberi izin sekali (lihat PANDUAN_GOOGLE_CALENDAR.md).'}${on && acct ? `<span class="gcal-account">Akun Google: <b>${e(acct)}</b></span>` : ''}</p>${buttons}${note ? `<p class="sync-foot gcal-note">${e(note)}</p>` : ''}${lastText}</div>`;
     },
     _debug: { evId, toEvent }
@@ -321,7 +341,14 @@
       tries++;
       if (window.firebase && firebase.apps && firebase.apps.length) {
         clearInterval(wait);
-        firebase.auth().onAuthStateChanged(u => { if (u && serverLinked() && read(K.on, false)) setTimeout(() => sync(false), 1500); refresh(); });
+        firebase.auth().onAuthStateChanged(async u => {
+          if (u && serverMode() && !serverLinked()) {
+            // Worker mungkin sudah menyimpan izin (browser baru, data situs terhapus, atau sebelumnya memakai izin 1 jam).
+            try { if (await adoptStored()) write(K.on, true); } catch (e) { console.warn('Pemulihan Google Calendar:', e.message); }
+          }
+          if (u && serverLinked() && read(K.on, false)) setTimeout(() => sync(false), 1500);
+          refresh();
+        });
       } else if (tries > 40) clearInterval(wait);
     }, 500);
   })();

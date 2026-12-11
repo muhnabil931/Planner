@@ -244,7 +244,7 @@ async function processMessage(env,update){const m=update.message;if(!m?.text||!m
 }
 
 /* ===== Google Calendar: masuk sekali, izin jangka panjang disimpan di Worker (KV) ===== */
-function gcalCors(request,env){const o=request.headers.get('Origin')||'',allow=String(env.ALLOWED_ORIGIN||'*').split(',').map(x=>x.trim()).filter(Boolean),any=allow.includes('*');return{'Access-Control-Allow-Origin':any?'*':(allow.includes(o)?o:allow[0]||'null'),'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'content-type','Access-Control-Max-Age':'86400','Vary':'Origin'}}
+function gcalCors(request,env){const o=request.headers.get('Origin')||'',allow=String(env.ALLOWED_ORIGIN||'*').split(',').map(x=>x.trim()).filter(Boolean),any=allow.includes('*');return{'Access-Control-Allow-Origin':any?'*':(allow.includes(o)?o:allow[0]||'null'),'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'content-type','Access-Control-Max-Age':'86400','Vary':'Origin'}}
 function gjson(body,status,cors){return new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...cors}})}
 async function gcalUser(env,idToken){
   if(!idToken||typeof idToken!=='string')return null;
@@ -261,6 +261,7 @@ async function googleRevoke(token){try{await fetch('https://oauth2.googleapis.co
 async function handleGcal(request,env,path){
   const cors=gcalCors(request,env);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
+  if(path==='/gcal/health'){const missing=['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GCAL_KV','FIREBASE_API_KEY'].filter(k=>!env[k]),o=request.headers.get('Origin')||'',allow=String(env.ALLOWED_ORIGIN||'').split(',').map(x=>x.trim()).filter(Boolean);return gjson({ok:true,ready:!missing.length,missing,originOk:!allow.length||allow.includes('*')||!o||allow.includes(o)},200,cors)}
   if(request.method!=='POST')return gjson({error:'method',message:'Gunakan POST.'},405,cors);
   if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET||!env.GCAL_KV)return gjson({error:'not_configured',message:'Worker belum diatur untuk Google Calendar: isi GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, dan pasang KV bernama GCAL_KV (lihat PANDUAN_GOOGLE_CALENDAR.md).'},501,cors);
   let body={};try{body=await request.json()}catch(_){return gjson({error:'bad_request',message:'Isi permintaan tidak valid.'},400,cors)}
