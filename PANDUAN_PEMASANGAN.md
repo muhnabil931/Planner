@@ -9,6 +9,7 @@ ma webhook Telegram.
 - `firebase-config.js` dan `firebase-sync.js` — login, sinkronisasi perangkat, dan tautan bot Telegram.
 - `firestore.rules` — aturan akses Firebase.
 - `telegram-worker.js` dan `wrangler.toml` — Worker Telegram untuk Cloudflare.
+- `ai-analisis.js` — tab Analisis AI (lihat `PANDUAN_ANALISIS_AI.md`).
 - Panduan ini.
 
 ## 1. Siapkan Firebase

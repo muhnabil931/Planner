@@ -23,7 +23,39 @@ function pActual(p){return Number(p.actual||0)+tasks.filter(t=>t.done&&t.targetP
 /* Capaian dihitung dalam satuan asli (tanpa dibatasi 100% per turunan) lalu digulung ke atas:
    target induk = yang lebih besar antara catatan capaian induk sendiri dan jumlah capaian turunannya.
    Jadi 60 halaman yang selesai di hari Senin langsung menuntaskan target pekan itu, dan ikut naik ke bulan serta tahun. */
-function pAmount(p,depth=0){if(depth>8)return 0;const kids=pKids(p),own=Number(pActual(p))||0;if(!kids.length)return own;const sum=kids.reduce((s,c)=>s+pAmount(c,depth+1),0);return Math.max(own,sum)}
+/* ===== Target harian tersinkron (carry-over kelebihan) =====
+   Semua target harian yang satu induk teratas (satu target tahunan) membentuk satu deret waktu.
+   Capaian tiap hari dihitung berurutan: capaian sendiri + kelebihan yang terbawa dari hari-hari sebelumnya.
+   Bagian yang melebihi target hari itu dibawa ke hari berikutnya (lintas pekan dan bulan), sehingga bila
+   Selasa sudah memenuhi target Rabu–Jumat, hari-hari itu otomatis terpenuhi dan sisanya terus mengalir.
+   Kekurangan tidak pernah dibawa mundur atau maju; hanya kelebihan yang mengalir ke depan.
+   Sisa kelebihan di hari terakhir deret tetap dihitung di hari itu agar total tidak hilang ke tingkat di atasnya. */
+function computeCarry(planList,taskList){
+  const byId=new Map(planList.map(p=>[p.id,p])),sums=new Map();
+  for(const t of taskList){if(!t||!t.done||!t.targetPlanId)continue;const k=t.targetPlanId+'|'+t.date;sums.set(k,(sums.get(k)||0)+(Number(t.targetContribution)||1))}
+  const ownOf=p=>Number(p.actual||0)+(sums.get(p.id+'|'+p.periodStart)||0);
+  const rootOf=p=>{let x=p,n=0;while(x.parentId&&byId.has(x.parentId)&&n++<12)x=byId.get(x.parentId);return x.id};
+  const groups=new Map();
+  for(const p of planList){if(p.periodType!=='day'||!p.periodStart)continue;const g=rootOf(p);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(p)}
+  const out=new Map();
+  for(const list of groups.values()){
+    list.sort((a,b)=>String(a.periodStart).localeCompare(String(b.periodStart))||planOrd(a)-planOrd(b)||String(a.id).localeCompare(String(b.id)));
+    let pot=0,src='';
+    list.forEach((p,i)=>{
+      const own=ownOf(p),target=Number(p.target)||0,cin=pot,from=src,avail=own+cin;
+      if(target<=0){out.set(p.id,{own,cin:0,used:0,credited:own,cout:cin,final:own,from:'',open:false});return}
+      const credited=Math.min(target,avail),cout=Math.max(0,avail-target),last=i===list.length-1;
+      if(own>target)src=p.periodStart;
+      pot=cout;if(!pot)src='';
+      out.set(p.id,{own,cin,used:Math.max(0,credited-Math.min(own,target)),credited,cout,final:credited+(last?cout:0),from,open:last&&cout>0});
+    });
+  }
+  return out;
+}
+let _carryMemo=null;
+function carryMap(){if(!_carryMemo){_carryMemo=computeCarry(plans,tasks);Promise.resolve().then(()=>{_carryMemo=null})}return _carryMemo}
+window.PlannerCarry={compute:computeCarry};
+function pAmount(p,depth=0){if(depth>8)return 0;const kids=pKids(p),cm=p.periodType==='day'?carryMap().get(p.id):null,own=cm?cm.final:(Number(pActual(p))||0);if(!kids.length)return own;const sum=kids.reduce((s,c)=>s+pAmount(c,depth+1),0);return Math.max(own,sum)}
 function pPct(p,depth=0){const t=Number(p.target)||0;if(depth>8||t<=0)return 0;return Math.max(0,Math.min(100,pAmount(p)/t*100))}
 function pNode(p,depth=0){const kids=pKids(p),pct=pPct(p),next={year:'month',month:'week',week:'day'}[p.periodType];return `<article class="plan-card ${depth?'child':''}"><div class="plan-head"><div><div class="plan-name">${esc(p.title)}</div><div class="plan-meta">${pType(p.periodType)} · ${pLabel(p)}</div></div><div class="plan-actions">${moveBtns(p)}${next?`<button data-breakdown="${p.id}">＋ Tambah ${pType(next).toLowerCase()}</button>`:''}<button data-pedit="${p.id}">Edit</button><button class="danger" data-pdelete="${p.id}">Hapus</button></div></div><div class="plan-progress"><div class="progress-bar"><i style="width:${pct}%"></i></div><b>${Math.round(pct)}%</b></div><div class="plan-amount">Capaian ${Number(pAmount(p).toFixed(2)).toLocaleString('id-ID')}${kids.length?' (gabungan turunan &amp; catatan sendiri)':''} · target ${Number(p.target).toLocaleString('id-ID')} ${esc(p.unit)}</div>${paceHTML(p,kids)}${depth>6?'':kids.map(c=>pNode(c,depth+1)).join('')}</article>`}
 function brokenPlanCard(p){return `<article class="plan-card"><div class="plan-head"><div><div class="plan-name">${esc(p.title||'Target tanpa nama')}</div><div class="plan-meta">Data target ini tidak lengkap. Hapus lalu buat ulang.</div></div><div class="plan-actions"><button class="danger" data-pdelete="${esc(p.id)}">Hapus</button></div></div></article>`}
@@ -54,16 +86,23 @@ function planEnd(p){const d=new Date(p.periodStart+'T12:00:00');if(isNaN(d))retu
 function planRemain(p){return Math.max(0,Number(p.target)*(1-pPct(p)/100))}
 function paceInfo(p){
   const pct=pPct(p),s=dayNum(p.periodStart),e=dayNum(planEnd(p)),t=dayNum(todayISO),len=e-s+1;
-  if(pct>=100)return{cls:'done',text:'Target tercapai'};
+  if(pct>=100){const c=p.periodType==='day'?carryMap().get(p.id):null;return{cls:'done',text:c&&c.used>0&&c.own<Number(p.target)?'Terpenuhi dari kelebihan hari sebelumnya':'Target tercapai'}}
   if(t<s)return{cls:'wait',text:'Belum dimulai'};
   if(t>e)return{cls:'late',text:'Periode berakhir'};
   if(p.periodType==='day')return{cls:'run',text:'Berjalan hari ini'};
   const exp=(t-s)/len*100,diff=pct-exp;
   return diff>=5?{cls:'ahead',text:`Di depan jadwal (+${Math.round(diff)}%)`}:diff>-10?{cls:'ok',text:'Sesuai jalur'}:{cls:'late',text:`Tertinggal ${Math.round(-diff)}% dari jadwal`};
 }
+function carryDateLabel(s){return s?fmt(new Date(s+'T12:00:00'),{weekday:'long',day:'numeric',month:'short'}):'hari sebelumnya'}
+function carryHTML(p){
+  if(p.periodType!=='day')return'';const c=carryMap().get(p.id);if(!c)return'';const u=esc(p.unit),rows=[];
+  if(c.used>0)rows.push(`↩ Ditutup ${fmtN(c.used)} ${u} dari kelebihan ${esc(carryDateLabel(c.from))}`+(c.own>0?` (capaian sendiri ${fmtN(c.own)})`:''));
+  if(c.cout>0)rows.push(c.open?`⬆ Kelebihan ${fmtN(c.cout)} ${u} belum terpakai (belum ada target harian setelahnya)`:`➜ Kelebihan ${fmtN(c.cout)} ${u} dibawa ke target hari berikutnya`);
+  return rows.length?`<div class="plan-carry">${rows.join('<br>')}</div>`:'';
+}
 function paceHTML(p,kids){
   const i=paceInfo(p),linked=kids.length?[]:tasks.filter(t=>t.targetPlanId===p.id),done=linked.filter(t=>t.done).length;
-  return `<div class="plan-pace ${i.cls}"><span class="pace-badge">${i.text}</span><span>sisa ${fmtN(planRemain(p))} ${esc(p.unit)}</span>${linked.length?`<span>${done}/${linked.length} tugas terealisasi</span>`:''}</div>`;
+  return `<div class="plan-pace ${i.cls}"><span class="pace-badge">${i.text}</span><span>sisa ${fmtN(planRemain(p))} ${esc(p.unit)}</span>${linked.length?`<span>${done}/${linked.length} tugas terealisasi</span>`:''}</div>${carryHTML(p)}`;
 }
 function targetChain(p){const out=[];let x=p;while(x){out.push(x);x=plans.find(y=>y.id===x.parentId)}return out}
 function chainText(p){return targetChain(p).map(x=>`${pType(x.periodType)} ${Math.round(pPct(x))}%`).join(' → ')}
@@ -96,7 +135,7 @@ document.addEventListener('click',e=>{
   toast(`Terealisasi · ${p.title}: ${fmtN(pAmount(p))}/${fmtN(p.target)} ${p.unit} · ${chainText(p)}`);
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4500);
 });
-(()=>{const st=document.createElement('style');st.textContent=`.plan-pace{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:6px;font-size:12px;color:#91a3bc}.pace-badge{font-weight:700;border-radius:99px;padding:3px 9px;background:#1b2b44;color:#a9c9f0}.plan-pace.ok .pace-badge{background:#17352f;color:#a8e8c8}.plan-pace.ahead .pace-badge,.plan-pace.done .pace-badge{background:#123a46;color:#8ee3f2}.plan-pace.late .pace-badge{background:#492b31;color:#ffb8a8}.plan-pace.wait .pace-badge{background:#222c3c;color:#91a3bc}.task-target{font-size:11px;color:#8fb2f5;margin-top:5px}.task-target.got{color:#8ee3b4}.run-item{margin-bottom:15px}.run-item:last-child{margin-bottom:0}.run-top{display:flex;justify-content:space-between;gap:10px;font-size:13px}.run-name{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.run-top b{color:#9acbff}.run-item .progress-bar{margin-top:7px}.run-meta{font-size:11px;color:#91a3bc;margin-top:6px}.pace-text.ok,.pace-text.done{color:#8ee3b4}.pace-text.ahead{color:#8ee3f2}.pace-text.late{color:#ffb8a8}.run-empty{font-size:12px;color:#91a3bc;line-height:1.5}.toast{max-width:min(92vw,520px);text-align:center}`;document.head.appendChild(st)})();
+(()=>{const st=document.createElement('style');st.textContent=`.plan-carry{margin-top:6px;font-size:12px;line-height:1.55;color:#8ee3f2}.plan-pace{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:6px;font-size:12px;color:#91a3bc}.pace-badge{font-weight:700;border-radius:99px;padding:3px 9px;background:#1b2b44;color:#a9c9f0}.plan-pace.ok .pace-badge{background:#17352f;color:#a8e8c8}.plan-pace.ahead .pace-badge,.plan-pace.done .pace-badge{background:#123a46;color:#8ee3f2}.plan-pace.late .pace-badge{background:#492b31;color:#ffb8a8}.plan-pace.wait .pace-badge{background:#222c3c;color:#91a3bc}.task-target{font-size:11px;color:#8fb2f5;margin-top:5px}.task-target.got{color:#8ee3b4}.run-item{margin-bottom:15px}.run-item:last-child{margin-bottom:0}.run-top{display:flex;justify-content:space-between;gap:10px;font-size:13px}.run-name{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.run-top b{color:#9acbff}.run-item .progress-bar{margin-top:7px}.run-meta{font-size:11px;color:#91a3bc;margin-top:6px}.pace-text.ok,.pace-text.done{color:#8ee3b4}.pace-text.ahead{color:#8ee3f2}.pace-text.late{color:#ffb8a8}.run-empty{font-size:12px;color:#91a3bc;line-height:1.5}.toast{max-width:min(92vw,520px);text-align:center}`;document.head.appendChild(st)})();
 renderRunning();
 
 /* ===== Jam mulai & selesai planning ===== */

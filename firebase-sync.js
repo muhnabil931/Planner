@@ -171,7 +171,8 @@
     const list = partnerPlans(), taskList = partnerTasks();
     if (!list.length) return '<div class="plan-empty">' + esc(partnerName()) + ' belum punya target.</div>';
     const kids = p => list.filter(x => x.parentId === p.id);
-    const actual = p => Number(p.actual || 0) + taskList.filter(t => t.done && t.targetPlanId === p.id && t.date === p.periodStart).reduce((sum, t) => sum + (Number(t.targetContribution) || 1), 0);
+    const cm = window.PlannerCarry ? window.PlannerCarry.compute(list, taskList) : null;
+    const actual = p => cm && p.periodType === 'day' && cm.has(p.id) ? cm.get(p.id).final : Number(p.actual || 0) + taskList.filter(t => t.done && t.targetPlanId === p.id && t.date === p.periodStart).reduce((sum, t) => sum + (Number(t.targetContribution) || 1), 0);
     const pct = p => { const k = kids(p); const n = k.length ? k.reduce((sum, c) => sum + c.target * pct(c) / 100, 0) / p.target * 100 : actual(p) / p.target * 100; return Math.max(0, Math.min(100, n || 0)); };
     const node = (p, depth) => { const k = kids(p), v = pct(p); return '<article class="plan-card ro ' + (depth ? 'child' : '') + '"><div class="plan-head"><div><div class="plan-name">' + esc(String(p.title || '')) + '</div><div class="plan-meta">' + pType(p.periodType) + ' · ' + pLabel(p) + '</div></div></div><div class="plan-progress"><div class="progress-bar"><i style="width:' + v + '%"></i></div><b>' + Math.round(v) + '%</b></div><div class="plan-amount">' + (k.length ? 'Capaian target turunan' : 'Capaian ' + actual(p).toLocaleString('id-ID')) + ' · target ' + Number(p.target).toLocaleString('id-ID') + ' ' + esc(String(p.unit || '')) + '</div>' + k.map(c => node(c, depth + 1)).join('') + '</article>'; };
     return list.filter(p => !p.parentId).sort((x, y) => String(x.periodStart).localeCompare(String(y.periodStart))).map(p => node(p, 0)).join('');
