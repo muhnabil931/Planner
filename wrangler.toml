@@ -1,3 +1,7 @@
 name = "planner-telegram-worker"
 main = "telegram-worker.js"
 compatibility_date = "2026-12-04"
+
+# Cloudflare Workers AI (gratis sampai 10.000 neuron/hari di paket Workers Free)
+[ai]
+binding = "AI"
