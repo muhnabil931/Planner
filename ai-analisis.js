@@ -33,9 +33,14 @@
     }
     const perDay = {};
     for (const t of inRange) { const d = perDay[t.date] || (perDay[t.date] = { total: 0, selesai: 0 }); d.total++; if (t.done) d.selesai++; }
+    const logs = own.flatMap(t => (Array.isArray(t.focusLog) ? t.focusLog : []).filter(l => l && l.d >= from && l.d <= to).map(l => ({ t, d: l.d, m: Number(l.m) || 0 })));
+    for (const l of logs) { const d = perDay[l.d] || (perDay[l.d] = { total: 0, selesai: 0 }); d.fokus_menit = (d.fokus_menit || 0) + l.m; }
+    const byTask = new Map(); for (const l of logs) byTask.set(l.t.title, (byTask.get(l.t.title) || 0) + l.m);
+    const fokus = { total_menit: logs.reduce((n, l) => n + l.m, 0), tugas_teratas: [...byTask.entries()].sort((x, y) => y[1] - x[1]).slice(0, 5).map(([judul, menit]) => ({ judul: String(judul).slice(0, 60), menit })) };
+    const rec = inRange.filter(t => t.recId), tugas_berulang = { total: rec.length, selesai: rec.filter(t => t.done).length };
     const planName = id => { const p = plans.find(x => x.id === id); return p ? p.title : ''; };
     const taskRows = inRange.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.time || '').localeCompare(String(b.time || ''))).slice(0, 80)
-      .map(t => ({ tanggal: t.date, jam: t.time || '', shift: taskShift(t), judul: String(t.title || '').slice(0, 80), prioritas: t.priority || 'Sedang', selesai: !!t.done, target: t.targetPlanId ? planName(t.targetPlanId) : '' }));
+      .map(t => ({ tanggal: t.date, jam: t.time || '', shift: taskShift(t), judul: String(t.title || '').slice(0, 80), prioritas: t.priority || 'Sedang', selesai: !!t.done, target: t.targetPlanId ? planName(t.targetPlanId) : '', fokus_menit: t.focusMin || undefined }));
     const planRows = plans.filter(p => p && p.periodStart && p.target > 0).filter(p => {
       const s = p.periodStart, e = planEnd(p);
       return p.periodType === 'day' ? (s >= from && s <= to) : (s <= to && e >= from);
@@ -49,7 +54,7 @@
     return {
       hari_ini: todayISO, rentang: r.label, dari: from, sampai: to,
       ringkasan: { total_tugas: inRange.length, selesai: done.length, persen_selesai: inRange.length ? Math.round(done.length / inRange.length * 100) : 0, tugas_terlambat_belum_selesai: overdue.length, per_shift: perShift, per_hari: perDay },
-      tugas: taskRows, target: planRows
+      fokus, tugas_berulang, tugas: taskRows, target: planRows
     };
   }
 
@@ -57,7 +62,7 @@
   function statTiles(d) {
     const s = d.ringkasan, behind = d.target.filter(p => /Tertinggal/.test(p.status)).length, carry = d.target.filter(p => p.kelebihan_dibawa_ke_depan).length;
     const tile = (v, l, cls = '') => `<div class="ai-tile ${cls}"><b>${v}</b><span>${l}</span></div>`;
-    return `<div class="ai-tiles">${tile(s.persen_selesai + '%', `selesai (${s.selesai}/${s.total_tugas})`)}${tile(s.tugas_terlambat_belum_selesai, 'terlambat, belum selesai', s.tugas_terlambat_belum_selesai ? 'warn' : '')}${tile(behind, 'target tertinggal jadwal', behind ? 'warn' : '')}${tile(carry, 'target dengan kelebihan terbawa')}</div>`;
+    return `<div class="ai-tiles">${tile(s.persen_selesai + '%', `selesai (${s.selesai}/${s.total_tugas})`)}${tile(s.tugas_terlambat_belum_selesai, 'terlambat, belum selesai', s.tugas_terlambat_belum_selesai ? 'warn' : '')}${tile(behind, 'target tertinggal jadwal', behind ? 'warn' : '')}${tile(d.fokus.total_menit, 'menit fokus (timer)')}${tile(carry, 'target dengan kelebihan terbawa')}</div>`;
   }
   function md(text) {
     let html = '', list = false;
@@ -112,7 +117,7 @@
 
   /* ---------- Pasang ke halaman ---------- */
   const st = document.createElement('style');
-  st.textContent = '.ai-controls{display:grid;grid-template-columns:200px minmax(0,1fr) auto;gap:12px;align-items:end;margin:18px 0 6px}.ai-controls .field{margin:0}.ai-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}.ai-tile{background:#0e1828;border:1px solid #2a3c54;border-radius:13px;padding:13px 14px}.ai-tile b{display:block;font:700 22px Manrope,sans-serif;color:#9acbff}.ai-tile span{font-size:12px;color:#91a3bc}.ai-tile.warn b{color:#ffb8a8}.ai-result{background:#0e1828;border:1px solid #2a3c54;border-radius:13px;padding:18px 20px;line-height:1.65;font-size:14px}.ai-result h4{font:700 15px Manrope,sans-serif;color:#c8ddfb;margin:16px 0 6px}.ai-result h4:first-child{margin-top:0}.ai-result p{margin:6px 0}.ai-result ul{margin:6px 0;padding-left:20px}.ai-result li{margin:4px 0}.ai-result .plan-empty{border:0;padding:24px}.ai-error{color:#ffb8a8}.ai-meta{font-size:11px;color:#8499b4;margin-bottom:10px}.ai-result .cancel{margin-top:12px}.ai-note{font-size:11px;color:#8499b4;margin:12px 2px 0}@media(max-width:700px){.ai-controls{grid-template-columns:1fr}.ai-tiles{grid-template-columns:1fr 1fr}}';
+  st.textContent = '.ai-controls{display:grid;grid-template-columns:200px minmax(0,1fr) auto;gap:12px;align-items:end;margin:18px 0 6px}.ai-controls .field{margin:0}.ai-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}.ai-tile{background:#0b0e15;border:1px solid #1d232f;border-radius:13px;padding:13px 14px}.ai-tile b{display:block;font:700 22px Manrope,sans-serif;color:#edd098}.ai-tile span{font-size:12px;color:#91a3bc}.ai-tile.warn b{color:#ffb8a8}.ai-result{background:#0b0e15;border:1px solid #1d232f;border-radius:13px;padding:18px 20px;line-height:1.65;font-size:14px}.ai-result h4{font:700 15px Manrope,sans-serif;color:#f3e1bc;margin:16px 0 6px}.ai-result h4:first-child{margin-top:0}.ai-result p{margin:6px 0}.ai-result ul{margin:6px 0;padding-left:20px}.ai-result li{margin:4px 0}.ai-result .plan-empty{border:0;padding:24px}.ai-error{color:#ffb8a8}.ai-meta{font-size:11px;color:#8499b4;margin-bottom:10px}.ai-result .cancel{margin-top:12px}.ai-note{font-size:11px;color:#8499b4;margin:12px 2px 0}@media(max-width:700px){.ai-controls{grid-template-columns:1fr}.ai-tiles{grid-template-columns:1fr 1fr}}';
   document.head.appendChild(st);
   shell(); refresh();
   document.querySelectorAll('.mode-tab').forEach(b => b.addEventListener('click', () => {

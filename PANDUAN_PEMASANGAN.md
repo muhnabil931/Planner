@@ -10,6 +10,7 @@ ma webhook Telegram.
 - `firestore.rules` — aturan akses Firebase.
 - `telegram-worker.js` dan `wrangler.toml` — Worker Telegram untuk Cloudflare.
 - `ai-analisis.js` — tab Analisis AI (lihat `PANDUAN_ANALISIS_AI.md`).
+- `rutinitas.js`, `fokus.js`, `cadangan.js` — tugas berulang dan templat, timer fokus, cadangan data (lihat `PANDUAN_FITUR_BARU.md`).
 - Panduan ini.
 
 ## 1. Siapkan Firebase

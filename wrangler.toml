@@ -5,3 +5,7 @@ compatibility_date = "2026-12-04"
 # Cloudflare Workers AI (gratis sampai 10.000 neuron/hari di paket Workers Free)
 [ai]
 binding = "AI"
+
+# Review mingguan otomatis ke Telegram: Minggu 12:00 UTC = 19:00 WIB
+[triggers]
+crons = ["0 12 * * 0"]

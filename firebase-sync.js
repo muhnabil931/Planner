@@ -14,25 +14,29 @@
   const readLocal = () => ({
     tasks: (typeof tasks !== 'undefined' && Array.isArray(tasks) ? tasks : []).map(t => ({ ...t, updatedAt: Number(t.updatedAt) || 0 })),
     plans: (typeof plans !== 'undefined' && Array.isArray(plans) ? plans : []).map(p => ({ ...p, updatedAt: Number(p.updatedAt) || 0 })),
+    routines: (typeof routines !== 'undefined' && Array.isArray(routines) ? routines : []).map(r => ({ ...r, updatedAt: Number(r.updatedAt) || 0 })),
     deleted: readDeleted()
   });
-  const cleanState = s => ({ tasks: Array.isArray(s?.tasks) ? s.tasks : [], plans: Array.isArray(s?.plans) ? s.plans : [], deleted: s?.deleted && typeof s.deleted === 'object' ? s.deleted : {} });
+  const cleanState = s => ({ tasks: Array.isArray(s?.tasks) ? s.tasks : [], plans: Array.isArray(s?.plans) ? s.plans : [], routines: Array.isArray(s?.routines) ? s.routines : [], deleted: s?.deleted && typeof s.deleted === 'object' ? s.deleted : {} });
   const saveLocal = s => {
     s = cleanState(s);
     if (typeof tasks !== 'undefined') tasks = s.tasks;
     if (typeof plans !== 'undefined') plans = s.plans;
+    if (typeof routines !== 'undefined') routines = s.routines;
     localStorage.setItem('rencana.tasks.v1', JSON.stringify(s.tasks));
     localStorage.setItem('planner.plans.v1', JSON.stringify(s.plans));
+    localStorage.setItem('planner.routines.v1', JSON.stringify(s.routines));
     localStorage.setItem(DELETED_KEY, JSON.stringify(s.deleted));
     try { if (typeof window.render === 'function') window.render(); } catch (e) { console.error('Tampilan tugas gagal dirender', e); }
     try { if (typeof window.renderPlans === 'function') window.renderPlans(); } catch (e) { console.error('Tampilan target gagal dirender', e); }
+    try { if (typeof window.renderRoutines === 'function') window.renderRoutines(); } catch (e) { console.error('Tampilan rutinitas gagal dirender', e); }
   };
   const merge = (left, right) => {
     left = cleanState(left); right = cleanState(right);
-    const tasks = [], plans = [], deleted = {};
-    for (const collection of ['tasks','plans']) {
+    const tasks = [], plans = [], routines = [], deleted = {};
+    for (const collection of ['tasks','plans','routines']) {
     const ids = new Set([...left[collection].map(t => t.id), ...right[collection].map(t => t.id), ...Object.keys(left.deleted), ...Object.keys(right.deleted)]);
-    const merged = collection === 'tasks' ? tasks : plans;
+    const merged = collection === 'tasks' ? tasks : collection === 'plans' ? plans : routines;
     for (const id of ids) {
       const a = left[collection].find(t => t.id === id), b = right[collection].find(t => t.id === id);
       const da = Number(left.deleted[id]) || 0, db = Number(right.deleted[id]) || 0;
@@ -44,7 +48,7 @@
     }
     }
     tasks.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
-    return { tasks, plans, deleted };
+    return { tasks, plans, routines, deleted };
   };
   const signature = s => JSON.stringify(cleanState(s), (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, key) => (o[key] = v[key], o), {}) : v);
   const updateUI = () => {
@@ -132,7 +136,7 @@
   const buildGate = () => {
     if (gateEl()) return gateEl();
     const style = document.createElement('style');
-    style.textContent = '#loginGate{position:fixed;inset:0;z-index:99999;background:var(--bg,#f7f6f2);color:var(--ink,#20251f);display:flex;align-items:center;justify-content:center;padding:20px;font-family:inherit}#loginGate .lg-card{width:100%;max-width:380px;background:var(--paper,#fff);border:1px solid var(--line,#e9e9e2);border-radius:18px;padding:26px 22px;box-shadow:var(--shadow,0 12px 36px #0001)}#loginGate h1{margin:0 0 6px;font-size:22px}#loginGate p{margin:0 0 16px;color:var(--muted,#888e83);font-size:13px;line-height:1.5}#loginGate input{width:100%;box-sizing:border-box;margin:0 0 10px;padding:12px;border:1px solid var(--line,#e9e9e2);border-radius:10px;background:transparent;color:inherit;font:inherit}#loginGate button.lg-main{width:100%;border:0;border-radius:10px;padding:12px;background:var(--green,#477b5e);color:#fff;font:inherit;font-weight:700;cursor:pointer}#loginGate button.lg-link{background:none;border:0;color:var(--green,#477b5e);font:inherit;font-size:13px;margin-top:12px;cursor:pointer;padding:0}#loginGateMsg{min-height:18px;margin-top:10px;font-size:13px}';
+    style.textContent = '#loginGate{position:fixed;inset:0;z-index:99999;background:var(--bg,#f7f6f2);color:var(--ink,#20251f);display:flex;align-items:center;justify-content:center;padding:20px;font-family:inherit}#loginGate .lg-card{width:100%;max-width:380px;background:var(--paper,#fff);border:1px solid var(--line,#e9e9e2);border-radius:18px;padding:26px 22px;box-shadow:var(--shadow,0 12px 36px #0001)}#loginGate h1{margin:0 0 6px;font-size:22px}#loginGate p{margin:0 0 16px;color:var(--muted,#888e83);font-size:13px;line-height:1.5}#loginGate input{width:100%;box-sizing:border-box;margin:0 0 10px;padding:12px;border:1px solid var(--line,#e9e9e2);border-radius:10px;background:transparent;color:inherit;font:inherit}#loginGate button.lg-main{width:100%;border:0;border-radius:10px;padding:12px;background:var(--green,#d49828);color:#101622;font:inherit;font-weight:700;cursor:pointer}#loginGate button.lg-link{background:none;border:0;color:var(--green,#477b5e);font:inherit;font-size:13px;margin-top:12px;cursor:pointer;padding:0}#loginGateMsg{min-height:18px;margin-top:10px;font-size:13px}';
     document.head.appendChild(style);
     const el = document.createElement('div');
     el.id = 'loginGate';
@@ -181,7 +185,7 @@
     if (document.getElementById('scopeStyle')) return;
     const st = document.createElement('style');
     st.id = 'scopeStyle';
-    st.textContent = '#scopeBar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px}#scopeBar button{border:1px solid var(--line,#e9e9e2);background:transparent;color:inherit;border-radius:99px;padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}#scopeBar button.on{background:var(--green,#477b5e);border-color:var(--green,#477b5e);color:#fff}#scopeBar .sb-warn{color:var(--orange,#e5a16e);font-size:12px}.owner-chip{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:700;vertical-align:middle}.owner-chip.me{background:var(--pale,#eaf2eb);color:var(--green,#477b5e)}.owner-chip.partner{background:rgba(229,161,110,.18);color:var(--orange,#c9803f)}.task.ro{opacity:.85;background:rgba(229,161,110,.06)}.task.ro .check{cursor:default;opacity:.7}.owner-head{font-weight:700;font-size:13px;margin:16px 0 8px}.owner-head.partner{color:var(--orange,#c9803f)}.plan-card.ro{border-style:dashed}';
+    st.textContent = '#scopeBar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px}#scopeBar button{border:1px solid var(--line,#e9e9e2);background:transparent;color:inherit;border-radius:99px;padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}#scopeBar button.on{background:var(--green,#d49828);border-color:var(--green,#d49828);color:#101622}#scopeBar .sb-warn{color:var(--orange,#e5a16e);font-size:12px}.owner-chip{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:700;vertical-align:middle}.owner-chip.me{background:var(--pale,#eaf2eb);color:var(--green,#477b5e)}.owner-chip.partner{background:rgba(229,161,110,.18);color:var(--orange,#c9803f)}.task.ro{opacity:.85;background:rgba(229,161,110,.06)}.task.ro .check{cursor:default;opacity:.7}.owner-head{font-weight:700;font-size:13px;margin:16px 0 8px}.owner-head.partner{color:var(--orange,#c9803f)}.plan-card.ro{border-style:dashed}';
     document.head.appendChild(st);
   };
   const renderScopeBar = () => {
