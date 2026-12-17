@@ -40,7 +40,7 @@
     const rec = inRange.filter(t => t.recId), tugas_berulang = { total: rec.length, selesai: rec.filter(t => t.done).length };
     const planName = id => { const p = plans.find(x => x.id === id); return p ? p.title : ''; };
     const taskRows = inRange.slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.time || '').localeCompare(String(b.time || ''))).slice(0, 80)
-      .map(t => ({ tanggal: t.date, jam: t.time || '', shift: taskShift(t), judul: String(t.title || '').slice(0, 80), prioritas: t.priority || 'Sedang', selesai: !!t.done, target: t.targetPlanId ? planName(t.targetPlanId) : '', fokus_menit: t.focusMin || undefined }));
+      .map(t => ({ tanggal: t.date, jam: t.time || '', shift: taskShift(t), judul: String(t.title || '').slice(0, 80), prioritas: t.priority || 'Sedang', selesai: !!t.done, target: t.targetPlanId ? planName(t.targetPlanId) : '', fokus_menit: t.focusMin || undefined, estimasi_menit: t.est || undefined, label: Array.isArray(t.tags) && t.tags.length ? t.tags.join(',') : undefined, subtugas: Array.isArray(t.subs) && t.subs.length ? t.subs.filter(x => x.done).length + '/' + t.subs.length : undefined, bersama: t.shared || undefined }));
     const planRows = plans.filter(p => p && p.periodStart && p.target > 0).filter(p => {
       const s = p.periodStart, e = planEnd(p);
       return p.periodType === 'day' ? (s >= from && s <= to) : (s <= to && e >= from);
@@ -54,7 +54,9 @@
     return {
       hari_ini: todayISO, rentang: r.label, dari: from, sampai: to,
       ringkasan: { total_tugas: inRange.length, selesai: done.length, persen_selesai: inRange.length ? Math.round(done.length / inRange.length * 100) : 0, tugas_terlambat_belum_selesai: overdue.length, per_shift: perShift, per_hari: perDay },
-      fokus, tugas_berulang, tugas: taskRows, target: planRows
+      fokus, tugas_berulang, tugas: taskRows, target: planRows,
+      refleksi: (window.PlannerHabit ? window.PlannerHabit.reflections(from, to) : []),
+      streak: (window.PlannerHabit ? window.PlannerHabit.streak() : undefined)
     };
   }
 

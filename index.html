@@ -54,7 +54,7 @@ body{background:radial-gradient(ellipse at 48% -20%,#121828 0%,#080b11 48%,#0608
 <div class="modal-backdrop" id="modal"><form class="modal" id="taskForm"><h2 id="taskModalTitle">Tambahkan tugas</h2><div class="field"><label for="title">Apa yang ingin kamu lakukan?</label><input id="title" maxlength="90" placeholder="Contoh: Susun rencana proyek" required></div><div class="field"><label for="note">Catatan <span style="font-weight:400">(opsional)</span></label><input id="note" maxlength="120" placeholder="Tambahkan detail kecil"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="field"><label for="due">Tanggal</label><input id="due" type="date" required></div><div class="field"><label for="taskTime">Mulai <span style="font-weight:400">(opsional)</span></label><input id="taskTime" type="time"></div></div><div class="field" id="taskEndWrap"><label for="taskEndTime">Selesai <span style="font-weight:400">(opsional)</span></label><input id="taskEndTime" type="time" disabled><small id="taskEndHint">Kosongkan agar jam selesai otomatis mengikuti planning berikutnya di hari yang sama (maksimal 4 jam; tanpa planning berikutnya, 1 jam).</small></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="field"><label for="shiftInput">Shift</label><select id="shiftInput"><option value="Pagi">Pagi · 00.01–11.59</option><option value="Sore">Sore · 12.00–16.59</option><option value="Malam">Malam · 17.00–00.00</option></select></div><div class="field"><label for="priorityInput">Prioritas</label><select id="priorityInput"><option>Tinggi</option><option selected>Sedang</option><option>Rendah</option></select></div></div><div class="field"><label for="taskPlanTarget">Kontribusi ke target harian <span style="font-weight:400">(opsional)</span></label><select id="taskPlanTarget"><option value="">Tanpa target</option></select></div><div class="field" id="taskContributionWrap" hidden><label for="taskContribution">Nilai kontribusi saat tugas selesai</label><input id="taskContribution" type="number" min="0.01" step="any" value="1"></div><div class="form-actions"><button type="button" class="cancel" id="cancel">Batal</button><button class="save" type="submit">Simpan tugas</button></div></form></div><div class="modal-backdrop" id="planModal"><form class="modal" id="planForm"><h2 id="planModalTitle">Target tahunan</h2><div class="field"><label for="planTitle">Nama target</label><input id="planTitle" maxlength="90" required></div><div class="field"><label id="planPeriodLabel" for="planDate">Tahunan</label><input id="planDate" type="date" required></div><div class="field"><label for="planTarget">Target dan satuan</label><div class="plan-number"><input id="planTarget" type="number" min="0.01" step="any" required><div class="unit-wrap"><select id="planUnitSelect" aria-label="Satuan pencapaian"></select><input id="planUnit" maxlength="24" placeholder="Tulis satuan sendiri" required></div></div><small id="planUnitHint">Pakai satuan yang sama pada semua turunannya.</small></div><div class="field"><label for="planActual">Capaian saat ini</label><input id="planActual" type="number" min="0" step="any" value="0" required></div><div class="form-actions"><button type="button" class="cancel" id="planCancel">Batal</button><button class="save" type="submit">Simpan target</button></div></form></div><div class="modal-backdrop" id="syncModal"><section class="modal sync-modal" role="dialog" aria-modal="true" aria-labelledby="syncTitle"><button class="sync-close" type="button" onclick="PlannerSync.close()" aria-label="Tutup">×</button><div id="syncPanel"></div></section></div><div class="toast" id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js"></script><script src="./firebase-config.js"></script><script src="./firebase-sync.js"></script><script src="https://accounts.google.com/gsi/client" async defer></script><script src="./kalender-sync.js?v=8"></script>
 <script>
-const KEY='rencana.tasks.v1', today=new Date();today.setHours(0,0,0,0);const iso=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)}, todayISO=iso(today);let tasks=JSON.parse(localStorage.getItem(KEY)||'[]'),view='Hari ini',filter='Semua';const $=s=>document.querySelector(s);const fmt=(d,opt)=>isNaN(d)?'—':new Intl.DateTimeFormat('id-ID',opt).format(d);$('#todayLong').textContent=fmt(today,{weekday:'long',day:'numeric',month:'long'});$('#dateChip').textContent=fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'});const h=new Date().getHours();$('#greeting').textContent=h<11?'Selamat Pagi':h<15?'Selamat Siang':h<18?'Selamat Sore':'Selamat Malam';
+const KEY='rencana.tasks.v1', today=new Date();today.setHours(0,0,0,0);const iso=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)}, todayISO=iso(today);let tasks=JSON.parse(localStorage.getItem(KEY)||'[]'),view='Hari ini',filter='Semua';const $=s=>document.querySelector(s);const fmt=(d,opt)=>isNaN(d)?'—':new Intl.DateTimeFormat('id-ID',opt).format(d);$('#todayLong').textContent=fmt(today,{weekday:'long',day:'numeric',month:'long'});$('#dateChip').textContent=fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'});const h=new Date().getHours();$('#greeting').textContent=h<11?'Selamat pagi.':h<15?'Selamat siang.':h<18?'Selamat sore.':'Selamat malam.';
 function shiftForTime(value){if(!value)return'';const [h,m]=value.split(':').map(Number),n=h*60+m;return n===0||n>=17*60?'Malam':n>=12*60?'Sore':'Pagi'}function taskShift(t){return t.shift||shiftForTime(t.time)||'Pagi'}const shiftInfo={Pagi:'00.01–11.59',Sore:'12.00–16.59',Malam:'17.00–00.00'},shiftOrder=['Pagi','Sore','Malam'];
 function save(){localStorage.setItem(KEY,JSON.stringify(tasks));render();window.renderPlans?.();window.PlannerSync?.changed()}function base(){return (window.PlannerSync?.scopeTasks?window.PlannerSync.scopeTasks(tasks):tasks).filter(t=>view==='Semua'||(view==='Hari ini'?t.date===todayISO:t.date>=todayISO&&t.date<=iso(new Date(today.getTime()+6*864e5))))}
 function taskHTML(t){return `<div class="task ${t.done?'done':''} ${t.__p?'ro':''}"><button class="check" ${t.__p?'disabled':`data-check="${t.id}"`} aria-label="Tandai selesai"></button><div><div class="task-title">${esc(t.title)}${window.PlannerSync?.chip?window.PlannerSync.chip(t):''}</div>${t.time?`<div class="task-time">${esc(t.time)}</div>`:''}${t.note?`<div class="task-note">${esc(t.note)}</div>`:''}</div><div><span class="priority ${t.priority||'Sedang'}">${esc(t.priority||'Sedang')}</span><span class="task-date ${t.date===todayISO?'today':''}">${t.date===todayISO?'Hari ini':fmt(new Date(t.date+'T12:00:00'),{day:'numeric',month:'short'})}</span></div><span class="task-actions">${t.__p?'':`<button class="edit" data-edit="${t.id}" aria-label="Edit tugas">Edit</button><button class="delete" data-delete="${t.id}" aria-label="Hapus tugas">×</button>`}</span></div>`}
@@ -64,7 +64,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;',
 document.addEventListener('click',e=>{const c=e.target.closest('[data-check]');if(c){const t=tasks.find(x=>x.id===c.dataset.check);t.done=!t.done;t.updatedAt=Date.now();save();toast(t.done?'Tugas ditandai selesai':'Tugas dibuka kembali')}const d=e.target.closest('[data-delete]');if(d){window.PlannerSync?.remove(d.dataset.delete);tasks=tasks.filter(x=>x.id!==d.dataset.delete);save();toast('Tugas dihapus')}});document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{view=b.dataset.view;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));render()});document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));render()});
 const modal=$('#modal');$('#addBtn').onclick=()=>{modal.classList.add('open');$('#due').value=todayISO;$('#taskTime').value='';$('#shiftInput').value='Pagi';$('#shiftInput').disabled=false;$('#title').focus()};$('#cancel').onclick=()=>modal.classList.remove('open');modal.onclick=e=>{if(e.target===modal)modal.classList.remove('open')};document.addEventListener('keydown',e=>{if(e.key==='Escape'){modal.classList.remove('open');window.PlannerSync?.close()}});$('#taskTime').oninput=()=>{const time=$('#taskTime').value;if(time){$('#shiftInput').value=shiftForTime(time);$('#shiftInput').disabled=true}else{$('#shiftInput').disabled=false}};$('#taskForm').onsubmit=e=>{e.preventDefault();const time=$('#taskTime').value;tasks.push({id:crypto.randomUUID(),title:$('#title').value.trim(),note:$('#note').value.trim(),date:$('#due').value,time,shift:time?shiftForTime(time):$('#shiftInput').value,priority:$('#priorityInput').value,done:false,updatedAt:Date.now()});save();e.target.reset();$('#shiftInput').disabled=false;modal.classList.remove('open');toast('Tugas berhasil ditambahkan')};render();window.PlannerSync.initialize();
 $('#taskTime').onchange=$('#taskTime').oninput;
-</script><script src="./planner-features.js"></script><script src="./ai-analisis.js"></script><script src="./rutinitas.js"></script><script src="./fokus.js"></script><script src="./cadangan.js"></script>
+</script><script src="./planner-features.js"></script><script src="./ai-analisis.js"></script><script src="./rutinitas.js"></script><script src="./fokus.js"></script><script src="./cadangan.js"></script><script src="./tambah-cepat.js"></script><script src="./tambahan.js"></script><script src="./kebiasaan.js"></script>
 <script>
 // Pasang sebagai aplikasi (PWA): service worker + tombol "Pasang aplikasi" bila browser mengizinkan.
 (()=>{
@@ -110,200 +110,5 @@ body{background:radial-gradient(ellipse 90% 55% at 50% -12%,#1d2945 0%,#0e1424 4
 .plan-actions button,.task-actions button{background:#0f1624;border-color:#2e3b5a;color:#e7dfca}
 @media(max-width:560px){#todayLong{display:none}.brand{font-size:18px}}
 </style>
-
-<style id="responsive-all-devices">
-/* Responsif lintas perangkat: konten tidak dipotong; halaman dan dialog dapat digulir. */
-:root { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-html { min-height: 100%; width: 100%; overflow-x: clip; }
-body {
-  min-width: 0;
-  min-height: 100vh;
-  min-height: 100dvh;
-  width: 100%;
-  overflow-x: clip;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-}
-.app {
-  width: min(100%, 1220px);
-  min-width: 0;
-  padding-left: clamp(12px, 3vw, 34px);
-  padding-right: clamp(12px, 3vw, 34px);
-  padding-bottom: max(48px, env(safe-area-inset-bottom));
-}
-.app *, .modal-backdrop *, .toast { min-width: 0; }
-img, svg, video, canvas { max-width: 100%; }
-button, input, select, textarea { max-width: 100%; }
-button { touch-action: manipulation; }
-p, h1, h2, h3, label, span, a, code {
-  overflow-wrap: anywhere;
-}
-.top, .hero, .tabs-row, .plan-toolbar, .plan-head {
-  min-width: 0;
-  flex-wrap: wrap;
-}
-.top { gap: 12px; }
-.top-right { min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
-.hero { gap: 16px; }
-.layout {
-  grid-template-columns: minmax(0, 1fr) minmax(250px, 300px);
-  min-width: 0;
-}
-.main-card, .side-card, .plan-mode { min-width: 0; }
-.task-list, .plan-list, #planRootList, #aiMode { min-width: 0; }
-.task { min-width: 0; }
-.task-title, .task-note, .task-date { overflow-wrap: anywhere; }
-.filters, .tabs, .mode-tabs { min-width: 0; flex-wrap: wrap; }
-.mode-tab, .tab, .filter { min-height: 38px; }
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: none;
-  overflow-x: hidden;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  padding: max(12px, env(safe-area-inset-top))
-           max(12px, env(safe-area-inset-right))
-           max(12px, env(safe-area-inset-bottom))
-           max(12px, env(safe-area-inset-left));
-}
-.modal-backdrop.open { display: grid; place-items: center; }
-.modal {
-  width: min(100%, 480px);
-  max-width: 100%;
-  max-height: calc(100vh - 24px);
-  max-height: calc(100dvh - 24px);
-  overflow-x: hidden;
-  overflow-y: auto;
-  margin: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-.modal form, .sync-panel { min-width: 0; }
-.field input, .field select, .sync-field { min-width: 0; width: 100%; }
-.toast {
-  z-index: 1200;
-  width: max-content;
-  max-width: calc(100vw - 28px);
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-.plan-number { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.unit-wrap { min-width: 0; }
-.plan-card, .ai-tile, .ai-result { overflow-wrap: anywhere; }
-#aiMode, #planMode { max-width: 100%; }
-:focus-visible { outline: 2px solid var(--gold-2, #e3ae3a); outline-offset: 3px; }
-
-@media (max-width: 900px) {
-  .app { padding-top: 22px; }
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .focus-card { grid-column: 1 / -1; }
-  .main-card { padding: clamp(16px, 3vw, 25px); }
-}
-@media (max-width: 640px) {
-  .app { padding-top: 16px; padding-bottom: 40px; }
-  .top { align-items: flex-start; margin-bottom: 24px; }
-  .top-right { gap: 7px; font-size: 12px; }
-  .brand { font-size: 17px; }
-  .brand-mark { flex: 0 0 auto; }
-  .hero { display: flex; align-items: flex-start; flex-direction: column; margin-bottom: 22px; }
-  .hero h1 { font-size: clamp(25px, 7vw, 34px); }
-  .date-chip { margin-top: 0; max-width: 100%; }
-  .mode-tabs { gap: 6px; }
-  .mode-tab { flex: 1 1 auto; padding: 9px 10px; font-size: 12px; }
-  .tabs-row { align-items: stretch; gap: 10px; }
-  .tabs { flex: 1 1 100%; }
-  .tab { flex: 1 1 auto; padding: 8px 9px; }
-  .add { flex: 0 1 auto; min-height: 40px; }
-  .filters { overflow: visible; }
-  .list-head { gap: 8px; }
-  .task {
-    grid-template-columns: 22px minmax(0, 1fr);
-    gap: 8px 10px;
-    padding: 13px 2px;
-  }
-  .task > div:nth-of-type(2) {
-    grid-column: 2;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-  }
-  .task-actions { grid-column: 2; justify-content: flex-end; }
-  .task .priority { margin-right: 0; }
-  .delete { opacity: 1; }
-  .side { grid-template-columns: minmax(0, 1fr); }
-  .focus-card { grid-column: auto; }
-  .plan-mode { padding: 16px 12px; }
-  .plan-toolbar, .plan-head { align-items: stretch; flex-direction: column; }
-  .plan-toolbar .add { align-self: flex-start; }
-  .plan-card.child { margin-left: 8px; }
-  .plan-actions, .task-actions { flex-wrap: wrap; }
-  .sync-actions { flex-wrap: wrap; }
-  .sync-actions button { flex: 1 1 130px; }
-  .gcal-secondary-actions { grid-template-columns: minmax(0, 1fr); }
-  .gcal-secondary-actions button { width: 100%; }
-}
-@media (max-width: 380px) {
-  .app { padding-left: 10px; padding-right: 10px; }
-  .top { flex-direction: column; }
-  .top-right { width: 100%; justify-content: space-between; }
-  .brand { font-size: 16px; }
-  .main-card { padding: 14px 11px; border-radius: 15px; }
-  .side-card { padding: 16px; }
-  .mode-tab { flex-basis: 100%; }
-  .plan-number { grid-template-columns: minmax(0, 1fr); }
-  .week { gap: 3px; }
-  .day { padding-left: 0; padding-right: 0; }
-  .date-chip { font-size: 12px; }
-  .form-actions { flex-wrap: wrap; }
-  .form-actions button { flex: 1 1 110px; }
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  .modal-backdrop.open { place-items: start center; }
-  .modal { margin: 0 auto; max-height: calc(100dvh - 20px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    scroll-behavior: auto !important;
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-  }
-}
-</style>
-
-
-<style id="desktop-mouse-scroll-fix">
-html, body {
-  height: auto !important;
-  min-height: 100% !important;
-  overflow-x: hidden !important;
-  overflow-y: auto !important;
-}
-body {
-  position: relative !important;
-  overscroll-behavior-y: auto;
-}
-@media (min-width: 641px) {
-  body, .app {
-    overflow-y: visible !important;
-  }
-  .app {
-    height: auto !important;
-    max-height: none !important;
-  }
-}
-.modal-backdrop {
-  overscroll-behavior: auto;
-}
-.modal {
-  overscroll-behavior: auto;
-}
-</style>
-
 </body></html>
 

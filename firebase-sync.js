@@ -253,6 +253,7 @@
       catch (e) { console.error(e); gateMsg(authMessages[e.code] || 'Tidak dapat mengirim tautan. Coba lagi.'); }
     },
     changed() { queueSave(); },
+    partnerTaskList() { return partnerUid() ? partnerTasks() : []; },
     setScope(v) { scope = v; refreshViews(); },
     scopeTasks(own) {
       if (!partnerUid()) return own;

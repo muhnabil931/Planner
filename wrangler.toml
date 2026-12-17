@@ -6,6 +6,6 @@ compatibility_date = "2026-12-04"
 [ai]
 binding = "AI"
 
-# Review mingguan otomatis ke Telegram: Minggu 12:00 UTC = 19:00 WIB
+# Jadwal otomatis (UTC): Minggu 12:00 = review mingguan 19:00 WIB; setiap hari 00:00 = agenda pagi 07:00 WIB; 14:00 = pengingat malam 21:00 WIB
 [triggers]
-crons = ["0 12 * * 0"]
+crons = ["0 12 * * 0", "0 0 * * *", "0 14 * * *"]

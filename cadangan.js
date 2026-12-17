@@ -23,8 +23,8 @@
   function exportCSV() {
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const planName = id => (plans.find(p => p.id === id) || {}).title || '';
-    const rows = [['tanggal', 'jam', 'shift', 'prioritas', 'judul', 'catatan', 'selesai', 'menit_fokus', 'target', 'kontribusi_target']];
-    for (const t of tasks.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time || '').localeCompare(String(b.time || '')))) rows.push([t.date, t.time || '', taskShift(t), t.priority || 'Sedang', t.title, t.note || '', t.done ? 'ya' : 'tidak', t.focusMin || 0, planName(t.targetPlanId), t.targetPlanId ? (t.targetContribution || 1) : '']);
+    const rows = [['tanggal', 'jam', 'shift', 'prioritas', 'judul', 'catatan', 'selesai', 'menit_fokus', 'target', 'kontribusi_target', 'estimasi_menit', 'label', 'subtugas', 'bersama']];
+    for (const t of tasks.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time || '').localeCompare(String(b.time || '')))) rows.push([t.date, t.time || '', taskShift(t), t.priority || 'Sedang', t.title, t.note || '', t.done ? 'ya' : 'tidak', t.focusMin || 0, planName(t.targetPlanId), t.targetPlanId ? (t.targetContribution || 1) : '', t.est || '', (t.tags || []).map(x => '#' + x).join(' '), Array.isArray(t.subs) && t.subs.length ? t.subs.filter(x => x.done).length + '/' + t.subs.length : '', t.shared ? 'ya' : '']);
     download(`planner-tugas-${stamp()}.csv`, '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
     toast('Tugas diekspor ke CSV');
   }
