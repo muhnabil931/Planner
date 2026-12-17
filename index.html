@@ -276,5 +276,34 @@ p, h1, h2, h3, label, span, a, code {
 }
 </style>
 
+
+<style id="desktop-mouse-scroll-fix">
+html, body {
+  height: auto !important;
+  min-height: 100% !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+body {
+  position: relative !important;
+  overscroll-behavior-y: auto;
+}
+@media (min-width: 641px) {
+  body, .app {
+    overflow-y: visible !important;
+  }
+  .app {
+    height: auto !important;
+    max-height: none !important;
+  }
+}
+.modal-backdrop {
+  overscroll-behavior: auto;
+}
+.modal {
+  overscroll-behavior: auto;
+}
+</style>
+
 </body></html>
 
