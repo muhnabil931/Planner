@@ -1,7 +1,7 @@
 // Service worker Planner: aplikasi tetap bisa dibuka saat offline.
 // Strategi: jaringan dulu, cadangan dari cache. Permintaan ke Firebase/Google langsung ke jaringan.
-const CACHE = 'planner-shell-v12';
-const SHELL = ['./', './index.html', './planner-features.js', './ai-analisis.js', './rutinitas.js', './fokus.js', './cadangan.js', './tambah-cepat.js', './tambahan.js', './kebiasaan.js', './firebase-sync.js', './kalender-sync.js', './firebase-config.js', './manifest.json', './icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'planner-shell-v13';
+const SHELL = ['./', './index.html', './planner-features.js', './ai-analisis.js', './rutinitas.js', './fokus.js', './cadangan.js', './tambah-cepat.js', './tambahan.js', './kebiasaan.js', './firebase-sync.js', './kalender-sync.js', './firebase-config.js', './manifest.json', './icon.svg', './icons/icon-192.png', './icons/logo.png', './icons/icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
